@@ -26,9 +26,10 @@ implemented.
   coder edits, scoped validation, judge review, branch/PR publication, and
   durable terminal result. See [new-repository setup](../operations/new-repo-setup.md).
 - The resident claimed-task path now invokes a staged LangGraph workflow with an
-  async SQLite checkpointer. It preserves the verified candidate, judge, scoped
-  worker, and human-gated PR operations, while the separate legacy mock-only
-  `TaskState` graph remains outside the durable path. Focused local tests cover
+  async SQLite checkpointer. It is the sole supervisor graph and preserves the
+  verified candidate, real worker-job dispatch, judge, scoped worker, and
+  human-gated PR operations. There is no mock-mode graph or wrapper runtime.
+  Focused local tests cover
   manual API intake, checkpoint recovery, DB precedence, task/thread identity,
   PR replay, and the no-merge gate. A live issue-to-PR runtime run has not been
   performed. See the [Phase 1 implementation evidence](durable-issue-workflow-plan.md).
@@ -118,7 +119,7 @@ flowchart TD
 | `In Progress` | Configured; no Project-to-CodeFactory status integration. | Human-visible projection of active execution. Who updates it, when, and how stale projections are repaired remain open. |
 | `Done` | Configured; no Project-to-CodeFactory status integration. | Human decision after PR merge. It is not set by enqueue, step completion, or PR creation. |
 | CodeFactory DB state | Authoritative for the existing task lifecycle. | Authoritative execution record after intake, including task identity, lifecycle, results, and operational events. |
-| LangGraph checkpoint | No checkpointer on the current graph. | Resumability data coordinated with the DB; never a competing authority for task status or business results. |
+| LangGraph checkpoint | `AsyncSqliteSaver` checkpoints the current durable graph. | Resumability data coordinated with the DB; never a competing authority for task status or business results. |
 
 ## LangGraph Durability Contract
 

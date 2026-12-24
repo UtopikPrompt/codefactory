@@ -37,7 +37,7 @@ Worker configuration and mutable Job spec; the supervisor creates one Job per ta
       "securityContext" (dict "runAsUser" 1001 "runAsNonRoot" true "fsGroup" 1001)
       "containers" (list (dict
         "name" "coder"
-        "image" (.Values.worker.image | default "ghcr.io/utopikprompt/codefactory-worker:latest")
+        "image" (required "worker.image must be a digest-only reference" .Values.worker.image)
         "imagePullPolicy" (.Values.worker.imagePullPolicy | default "IfNotPresent")
         "volumeMounts" (list
           (dict "name" "workspace" "mountPath" "/data/task-work")

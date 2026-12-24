@@ -21,23 +21,19 @@ import supervisor as supervisor_module
 import yaml
 from durable_task_graph import WORKFLOW_SCHEMA_VERSION, build_durable_task_graph
 from supervisor import (
-    build_evaluation_prompt,
     claim_queued_task,
-    make_eval_result,
-    make_worker_output,
-    node_execute_workers,
-    passes_acceptance,
-    should_retry,
     task_database,
 )
 from task_runtime import failure_feedback, record_task_event, safe_judge_review
+
+TASK_ID = "c" * 32
 
 
 def test_operational_events_are_bounded_and_keep_attempt_attribution(tmp_path):
     db = task_database(str(tmp_path / "events.sqlite3"))
     try:
         for index in range(130):
-            record_task_event(db, "task", index % 8 + 1, "supervisor", "claim", "started")
+            record_task_event(db, TASK_ID, index % 8 + 1, "supervisor", "claim", "started")
         events = db.execute("SELECT attempt, actor, action FROM task_events ORDER BY event_id").fetchall()
         assert len(events) == 128
         assert events[0]["attempt"] == 3
@@ -71,7 +67,7 @@ def test_app_publication_refreshes_scoped_token_and_preserves_runtime(monkeypatc
     class Opener:
         def open(self, request, timeout):
             requests.append(request)
-            assert request.full_url == "https://pinned.test/api/v1/supervisor/tasks/task/credentials"
+            assert request.full_url == "https://pinned.test/api/v1/supervisor/tasks/" + "1" * 32 + "/credentials"
             assert request.get_header("Authorization") == "token supervisor-test-only"
             assert timeout == 30
             return Response()
@@ -81,7 +77,7 @@ def test_app_publication_refreshes_scoped_token_and_preserves_runtime(monkeypatc
         return {"ok": True}
 
     client = supervisor_module._candidate_workflow.AppGitHub(
-        {"repo": "org/repo", "task_id": "task"}, {"acceptor_url": "https://pinned.test"}, github, Opener())
+        {"repo": "org/repo", "task_id": "1" * 32}, {"acceptor_url": "https://pinned.test"}, github, Opener())
     assert client("POST", "org/repo", "/pulls") == {"ok": True}
     client("GET", "org/repo", "/pulls")
     assert len(requests) == 1
@@ -101,25 +97,12 @@ def test_app_publication_broker_failure_is_redacted(monkeypatch):
             raise OSError("sensitive-response-token")
 
     client = supervisor_module._candidate_workflow.AppGitHub(
-        {"repo": "org/repo", "task_id": "task"}, {"acceptor_url": "https://pinned.test"}, None, Opener())
+        {"repo": "org/repo", "task_id": "1" * 32}, {"acceptor_url": "https://pinned.test"}, None, Opener())
     with pytest.raises(RuntimeError, match="^github-app-broker-unavailable$"):
         client("POST", "org/repo", "/pulls")
 
 
-def test_supervisor_never_uses_legacy_global_token(monkeypatch):
-    monkeypatch.setenv("GITHUB_TOKEN", "legacy-test-only")
-    monkeypatch.delenv("SUPERVISOR_MOCK_MODE", raising=False)
-    with pytest.raises(RuntimeError, match="direct-spawn-disabled"):
-        asyncio.run(node_execute_workers({"task_id": "task"}))
-
-
-def test_supervisor_mock_is_explicit(monkeypatch):
-    monkeypatch.setenv("SUPERVISOR_MOCK_MODE", "true")
-    state = {"task_id": "task", "worker_outputs": []}
-    assert asyncio.run(node_execute_workers(state))["worker_outputs"]
-
-
-def test_supervisor_entrypoint_builds_graph_from_main_module():
+def test_supervisor_entrypoint_has_only_durable_runtime():
     script = str(Path(supervisor_module.__file__).resolve())
     probe = """
 import asyncio
@@ -127,10 +110,11 @@ import pathlib
 import sys
 script = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(script.parent))
-def check_graph(coroutine):
-    assert sys.modules["__main__"].SupervisorLoop().graph is not None
+def check_runtime(coroutine):
+    assert not hasattr(sys.modules["__main__"].SupervisorLoop(), "graph")
+    assert not hasattr(sys.modules["__main__"], "task_graph")
     coroutine.close()
-asyncio.run = check_graph
+asyncio.run = check_runtime
 exec(compile(script.read_text(), str(script), "exec"), sys.modules["__main__"].__dict__)
 """
     subprocess.run([sys.executable, "-c", probe, script], check=True, capture_output=True, text=True)
@@ -171,13 +155,13 @@ def test_durable_graph_runs_real_stages_and_uses_task_id_thread(tmp_path):
         async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite3")) as saver:
             graph = build_durable_task_graph(Workflow(), saver)
             await graph.ainvoke(
-                {"task_id": "task-123", "attempt": 1,
+                {"task_id": "2" * 32, "attempt": 1,
                  "schema_version": WORKFLOW_SCHEMA_VERSION},
-                {"configurable": {"thread_id": "task-123"}},
+                {"configurable": {"thread_id": "2" * 32}},
             )
 
     asyncio.run(invoke())
-    assert calls == [(stage, "task-123") for stage in (
+    assert calls == [(stage, "2" * 32) for stage in (
         "plan", "dispatch", "candidate", "judge", "publish", "complete",
     )]
 
@@ -205,7 +189,7 @@ def test_durable_graph_recovers_same_attempt_after_lease_expiry(monkeypatch, tmp
     db = task_database(db_path)
     db.execute("""INSERT INTO tasks(task_id,repo,issue,status,payload,result,plan,config_version,config_hash)
         VALUES(?,?,?,?,?,?,?,?,?)""",
-        ("recover-task", "org/repo", 7, "queued", '{"repository_auth":"github-app"}',
+        ("3" * 32, "org/repo", 7, "queued", '{"repository_auth":"github-app"}',
          json.dumps(candidate), "saved plan", "1", "pinned-hash"))
     db.close()
     monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
@@ -238,22 +222,25 @@ def test_durable_graph_recovers_same_attempt_after_lease_expiry(monkeypatch, tmp
     assert asyncio.run(loop.process_next_durable_task())
     with task_database(db_path) as connection:
         first_state = connection.execute(
-            "SELECT status,attempts,claim_owner,claimed_at,pr_url FROM tasks WHERE task_id='recover-task'",
+            "SELECT status,attempts,claim_owner,claimed_at,pr_url FROM tasks WHERE task_id=?",
+            ("3" * 32,),
         ).fetchone()
         checkpoint_path = supervisor_module.checkpoint_database_path(connection, 1, WORKFLOW_SCHEMA_VERSION)
     assert first_state["status"] == "running" and first_state["attempts"] == 1
     assert first_state["claim_owner"] is None and first_state["pr_url"] == "https://github.com/org/repo/pull/42"
 
     with task_database(db_path) as connection:
-        connection.execute("UPDATE tasks SET claimed_at=0 WHERE task_id='recover-task'")
+        connection.execute("UPDATE tasks SET claimed_at=0 WHERE task_id=?", ("3" * 32,))
     assert asyncio.run(loop.process_next_durable_task())
     with task_database(db_path) as connection:
-        recovered = connection.execute("SELECT status,attempts FROM tasks WHERE task_id='recover-task'").fetchone()
-        completed_events = connection.execute("""SELECT COUNT(*) FROM task_events WHERE task_id='recover-task'
-            AND actor='supervisor' AND action='publish' AND outcome='completed'""").fetchone()[0]
+        recovered = connection.execute(
+            "SELECT status,attempts FROM tasks WHERE task_id=?", ("3" * 32,)).fetchone()
+        completed_events = connection.execute("""SELECT COUNT(*) FROM task_events WHERE task_id=?
+            AND actor='supervisor' AND action='publish' AND outcome='completed'""",
+            ("3" * 32,)).fetchone()[0]
     assert tuple(recovered) == ("completed", 1)
     assert len(verified) == len(judged) == len(published) == 1
-    assert completed == [("recover-task", 1), ("recover-task", 1)]
+    assert completed == [("3" * 32, 1), ("3" * 32, 1)]
     assert completed_events == 1
     assert Path(checkpoint_path).exists()
 
@@ -267,7 +254,7 @@ def test_db_plan_commit_survives_checkpoint_write_failure(monkeypatch, tmp_path)
     db = task_database(db_path)
     db.execute("""INSERT INTO tasks(task_id,repo,issue,status,payload,result,config_version,config_hash)
         VALUES(?,?,?,?,?,?,?,?)""",
-        ("db-first-task", "org/repo", 9, "queued", '{"repository_auth":"github-app"}',
+        ("4" * 32, "org/repo", 9, "queued", '{"repository_auth":"github-app"}',
          json.dumps(candidate), "1", "pinned-hash"))
     db.close()
     monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
@@ -289,7 +276,8 @@ def test_db_plan_commit_survives_checkpoint_write_failure(monkeypatch, tmp_path)
 
     async def fail_checkpoint_after_plan(saver, config, checkpoint, metadata, new_versions):
         with task_database(db_path) as connection:
-            plan = connection.execute("SELECT plan FROM tasks WHERE task_id='db-first-task'").fetchone()[0]
+            plan = connection.execute(
+                "SELECT plan FROM tasks WHERE task_id=?", ("4" * 32,)).fetchone()[0]
         if plan and fail_after_plan[0]:
             fail_after_plan[0] = False
             raise OSError("checkpoint unavailable after DB plan commit")
@@ -299,32 +287,43 @@ def test_db_plan_commit_survives_checkpoint_write_failure(monkeypatch, tmp_path)
     loop = supervisor_module.SupervisorLoop()
     assert asyncio.run(loop.process_next_durable_task())
     with task_database(db_path) as connection:
-        first = connection.execute("SELECT plan,status,attempts,claim_owner,pr_url FROM tasks WHERE task_id='db-first-task'").fetchone()
+        connection.execute("UPDATE tasks SET claimed_at=0 WHERE task_id=?", ("4" * 32,))
+    assert asyncio.run(loop.process_next_durable_task())
+    with task_database(db_path) as connection:
+        first = connection.execute(
+            "SELECT plan,status,attempts,claim_owner,pr_url FROM tasks WHERE task_id=?",
+            ("4" * 32,)).fetchone()
     assert first["plan"] == "durably saved plan" and first["attempts"] == 1
     assert first["status"] == "completed" and first["claim_owner"] is None
     assert first["pr_url"] == "https://github.com/org/repo/pull/9"
     planner.assert_awaited_once()
     with task_database(db_path) as connection:
-        row = connection.execute("SELECT status,attempts,plan FROM tasks WHERE task_id='db-first-task'").fetchone()
+        row = connection.execute(
+            "SELECT status,attempts,plan FROM tasks WHERE task_id=?", ("4" * 32,)).fetchone()
         outcomes = [tuple(event) for event in connection.execute("""SELECT action,outcome FROM task_events
-            WHERE task_id='db-first-task' AND actor='supervisor' AND action='plan' ORDER BY event_id""")]
+            WHERE task_id=? AND actor='supervisor' AND action='plan' ORDER BY event_id""",
+            ("4" * 32,))]
     assert tuple(row) == ("completed", 1, "durably saved plan")
-    assert outcomes == [("plan", "recorded")]
+    assert outcomes == [("plan", "recorded"), ("plan", "reused")]
 
 
 def test_durable_claim_recovery_and_eight_total_attempt_cap(tmp_path):
     db = task_database(str(tmp_path / "tasks.sqlite3"))
     try:
         db.execute("INSERT INTO tasks(task_id,repo,issue,status,payload) VALUES(?,?,?,?,?)",
-                   ("task", "org/repo", 1, "queued", '{"task_id":"task"}'))
+                   (TASK_ID, "org/repo", 1, "queued", json.dumps({"task_id": TASK_ID})))
         claimed = claim_queued_task(db, "supervisor-a", now=1000)
         assert claimed["attempts"] == 1 and claimed["claim_owner"] == "supervisor-a"
-        assigned_endpoint = supervisor_module._allocate_worker_endpoint(db, "task", "supervisor-a", 2)
+        assigned_endpoint = supervisor_module._allocate_worker_endpoint(
+            db, TASK_ID, "supervisor-a", 2)
         assert claim_queued_task(db, "supervisor-b", now=1100) is None
         recovered = claim_queued_task(db, "supervisor-b", now=2000, lease_seconds=900)
         assert recovered["attempts"] == 1 and recovered["claim_owner"] == "supervisor-b"
-        assert supervisor_module._allocate_worker_endpoint(db, "task", "supervisor-b", 2) == assigned_endpoint
-        db.execute("UPDATE tasks SET status='queued', attempts=8, claimed_at=0 WHERE task_id='task'")
+        assert supervisor_module._allocate_worker_endpoint(
+            db, TASK_ID, "supervisor-b", 2) == assigned_endpoint
+        db.execute(
+            "UPDATE tasks SET status='queued', attempts=8, claimed_at=0 WHERE task_id=?",
+            (TASK_ID,))
         exhausted = claim_queued_task(db, "supervisor-c", now=4000, lease_seconds=900)
         assert exhausted["status"] == "running" and exhausted["attempts"] == 8
     finally:
@@ -335,7 +334,7 @@ def test_durable_claims_are_atomic_across_independent_tasks(tmp_path):
     db_path = str(tmp_path / "parallel-tasks.sqlite3")
     db = task_database(db_path)
     db.executemany("INSERT INTO tasks(task_id,status,payload) VALUES(?,?,?)", [
-        ("task-a", "queued", "{}"), ("task-b", "queued", "{}"),
+        ("5" * 32, "queued", "{}"), ("6" * 32, "queued", "{}"),
     ])
     db.close()
     barrier = threading.Barrier(2)
@@ -353,7 +352,7 @@ def test_durable_claims_are_atomic_across_independent_tasks(tmp_path):
         thread.start()
     for thread in threads:
         thread.join()
-    assert {task_id for task_id, _owner in claims} == {"task-a", "task-b"}
+    assert {task_id for task_id, _owner in claims} == {"5" * 32, "6" * 32}
     assert len({owner for _task_id, owner in claims}) == 2
     connection = task_database(db_path)
     assert claim_queued_task(connection, "worker-c", now=1000, max_active_tasks=2) is None
@@ -364,7 +363,7 @@ def test_parallel_durable_tasks_share_worker_service_and_use_cpu_judge(monkeypat
     db_path = str(tmp_path / "parallel-runtime.sqlite3")
     monkeypatch.setenv("SUPERVISOR_WORKER_PARALLELISM", "2")
     db = task_database(db_path)
-    for task_id in ("task-a", "task-b"):
+    for task_id in ("5" * 32, "6" * 32):
         db.execute("""INSERT INTO tasks(task_id,repo,status,payload,plan,config_version,config_hash)
             VALUES(?,?,?,?,?,?,?)""",
                    (task_id, "org/repo", "queued", '{"repository_auth":"github-app"}',
@@ -422,10 +421,10 @@ def test_parallel_durable_tasks_share_worker_service_and_use_cpu_judge(monkeypat
 
     asyncio.run(run_two_tasks())
     assert sorted(dispatches) == [
-        ("task-a", "http://gpu-coder/v1"),
-        ("task-b", "http://gpu-coder/v1"),
+        ("5" * 32, "http://gpu-coder/v1"),
+        ("6" * 32, "http://gpu-coder/v1"),
     ]
-    assert sorted(judge_calls) == ["task-a", "task-b"]
+    assert sorted(judge_calls) == ["5" * 32, "6" * 32]
     assert len(dispatches) == len(judge_calls) == 2
     assert supervisor_module.ACTIVE_TASKS._value.get() == 0
     connection = task_database(db_path)
@@ -479,7 +478,7 @@ def test_feedback_migration_preserves_existing_tasks_for_both_db_owners(tmp_path
         payload TEXT NOT NULL, result TEXT, job TEXT, lifecycle TEXT NOT NULL DEFAULT 'pending',
         sync_started REAL NOT NULL DEFAULT 0)""")
     db.execute("INSERT INTO tasks(task_id,status,payload,result) VALUES(?,?,?,?)",
-               ("task", "queued", '{"original":"user task"}', '{"error":"no-op-edit"}'))
+               (TASK_ID, "queued", '{"original":"user task"}', '{"error":"no-op-edit"}'))
     db.commit()
     db.close()
     owners = [task_database, lambda p: store.connect_task_database(p, threading.Lock())]
@@ -540,8 +539,8 @@ def test_noop_failure_is_terminal_at_total_attempt_limit(monkeypatch, tmp_path):
     ]}
     db.execute("""INSERT INTO tasks(task_id,status,payload,result,attempts,claim_owner)
         VALUES(?,?,?,?,?,?)""",
-        ("task", "running", "{}", json.dumps(result), 8, "owner"))
-    task = db.execute("SELECT * FROM tasks WHERE task_id='task'").fetchone()
+        (TASK_ID, "running", "{}", json.dumps(result), 8, "owner"))
+    task = db.execute("SELECT * FROM tasks WHERE task_id=?", (TASK_ID,)).fetchone()
     completed = []
     monkeypatch.setattr(supervisor_module, "_complete_via_gateway",
                         lambda *args, **kwargs: completed.append((args, kwargs)))
@@ -549,14 +548,16 @@ def test_noop_failure_is_terminal_at_total_attempt_limit(monkeypatch, tmp_path):
     asyncio.run(supervisor_module.SupervisorLoop()._handle_task_failure(
         db, task, "owner", "worker", "no-op-edit"))
 
-    feedback = json.loads(db.execute("SELECT retry_feedback FROM tasks WHERE task_id='task'").fetchone()[0])
+    feedback = json.loads(db.execute(
+        "SELECT retry_feedback FROM tasks WHERE task_id=?", (TASK_ID,)).fetchone()[0])
     assert feedback == {"stage": "worker", "reason": "no-op-edit", "attempt": 8,
                         "rejected_paths": ["src/app.py"]}
-    assert completed[0][0][:2] == ("task", "failed")
+    assert completed[0][0][:2] == (TASK_ID, "failed")
     assert completed[0][1]["error"] == "no-op-edit"
     event = db.execute("SELECT outcome,reason FROM task_events WHERE actor='worker'").fetchone()
     assert tuple(event) == ("failed", "no-op-edit")
-    assert db.execute("SELECT status FROM tasks WHERE task_id='task'").fetchone()[0] == "running"
+    assert db.execute(
+        "SELECT status FROM tasks WHERE task_id=?", (TASK_ID,)).fetchone()[0] == "running"
     db.close()
 
 
@@ -582,7 +583,7 @@ def test_retry_feedback_survives_requeue_reopen_plan_reuse_and_recovery(
     db = task_database(path)
     db.execute("""INSERT INTO tasks(task_id,status,payload,result,plan,job,config_version,config_hash)
         VALUES(?,?,?,?,?,?,?,?)""",
-        ("task", "queued", original, json.dumps(candidate), "reused plan",
+        ("7" * 32, "queued", original, json.dumps(candidate), "reused plan",
          '{"name":"worker-task-1"}', "1", "pinned-hash"))
     db.close()
     monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(path))
@@ -666,7 +667,7 @@ def test_documentation_candidate_is_judged_before_supervisor_publication(monkeyp
     db = task_database(db_path)
     db.execute("""INSERT INTO tasks(task_id,repo,issue,status,payload,result,plan,config_version,config_hash,role)
         VALUES(?,?,?,?,?,?,?,?,?,?)""",
-        ("doc-task", "org/repo", 7, "queued", '{"repository_auth":"github-app"}',
+        ("8" * 32, "org/repo", 7, "queued", '{"repository_auth":"github-app"}',
          json.dumps(candidate), "saved plan", "1", "pinned-hash", "doc"))
     db.close()
     monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
@@ -703,7 +704,8 @@ def test_documentation_candidate_is_judged_before_supervisor_publication(monkeyp
     assert asyncio.run(supervisor_module.SupervisorLoop().process_next_durable_task())
     assert operations == ["verified", "judged", "published", "completed"]
     with task_database(db_path) as connection:
-        task = connection.execute("SELECT role,status FROM tasks WHERE task_id='doc-task'").fetchone()
+        task = connection.execute(
+            "SELECT role,status FROM tasks WHERE task_id=?", ("8" * 32,)).fetchone()
         events = connection.execute("SELECT actor,action,outcome FROM task_events ORDER BY event_id").fetchall()
     assert (task["role"], task["status"]) == ("doc", "completed")
     assert ("judge", "review", "accepted") in [tuple(event) for event in events]
@@ -735,8 +737,9 @@ def test_completion_url_uses_pinned_runtime_or_current_fallback(monkeypatch, run
         return Response()
 
     supervisor_module._candidate_workflow.complete_via_gateway(
-        "task", "failed", runtime, {"error": "test-failure"}, urlopen)
-    assert requests[0].full_url == f"https://{expected_host}/api/v1/supervisor/tasks/task"
+        "9" * 32, "failed", runtime, {"error": "test-failure"}, urlopen)
+    assert requests[0].full_url == (
+        f"https://{expected_host}/api/v1/supervisor/tasks/" + "9" * 32)
     assert requests[0].method == "POST"
 
 
@@ -744,7 +747,7 @@ def test_catalog_failure_consumes_eight_attempts_then_waits_for_lease(monkeypatc
     path = str(tmp_path / "tasks.sqlite3")
     db = task_database(path)
     db.execute("INSERT INTO tasks(task_id,status,payload) VALUES(?,?,?)",
-               ("task", "queued", '{"repository_auth":"github-app"}'))
+               ("a" * 32, "queued", '{"repository_auth":"github-app"}'))
     db.close()
     monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(path))
 
@@ -763,10 +766,10 @@ def test_catalog_failure_consumes_eight_attempts_then_waits_for_lease(monkeypatc
     for _attempt in range(8):
         assert asyncio.run(loop.process_next_durable_task()) is True
     assert asyncio.run(loop.process_next_durable_task()) is False
-    assert completions == [("task", "failed", None)]
+    assert completions == [("a" * 32, "failed", None)]
     db = task_database(path)
     try:
-        task = db.execute("SELECT * FROM tasks WHERE task_id='task'").fetchone()
+        task = db.execute("SELECT * FROM tasks WHERE task_id=?", ("a" * 32,)).fetchone()
         assert task["attempts"] == 8
         assert task["status"] == "running"
         assert task["claim_owner"] and task["claimed_at"]
@@ -777,7 +780,9 @@ def test_catalog_failure_consumes_eight_attempts_then_waits_for_lease(monkeypatc
 def test_terminal_durable_failure_records_bounded_agent_metrics(monkeypatch, tmp_path):
     path = str(tmp_path / "tasks.sqlite3")
     db = task_database(path)
-    db.execute("INSERT INTO tasks(task_id,status,payload) VALUES(?,?,?)", ("task", "queued", "{}"))
+    db.execute(
+        "INSERT INTO tasks(task_id,status,payload) VALUES(?,?,?)",
+        ("b" * 32, "queued", "{}"))
     db.close()
     monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(path))
     supervisor_module.AGENT_TASKS.clear()
@@ -967,7 +972,7 @@ def test_judge_calls_configured_p40_1_endpoint(monkeypatch):
     monkeypatch.setenv("JUDGE_URL", "http://p40-1.inference.svc:8000/v1")
     monkeypatch.setenv("JUDGE_MODEL", "qwen-judge-32k")
     monkeypatch.setenv("OPENAI_API_KEY", "judge-key")
-    task = {"payload": '{"task_id":"task"}'}
+    task = {"payload": json.dumps({"task_id": TASK_ID})}
     candidate = {"status": "candidate", "validation": {"status": "passed"}, "patch": "diff"}
     score, review = asyncio.run(supervisor_module._judge_candidate(task, candidate))
     assert score == 0.9 and review == "valid"
@@ -996,7 +1001,7 @@ def test_borderline_candidate_requires_critical_review(monkeypatch, critical_sco
                "judge_native_download": False, "threshold": 0.8, "judge_review_margin": 0.1}
     candidate = {"validation": {"status": "passed"}, "patch": "diff"}
     score, review = asyncio.run(supervisor_module._judge_candidate(
-        {"payload": '{"task_id":"task"}'}, candidate, runtime))
+        {"payload": json.dumps({"task_id": TASK_ID})}, candidate, runtime))
 
     assert score == expected_score
     assert len(calls) == 2
@@ -1021,7 +1026,8 @@ def test_clear_candidate_skips_critical_review(monkeypatch):
     runtime = {"judge_url": "http://judge/v1", "judge_model": "judge-model",
                "judge_native_download": False, "threshold": 0.8, "judge_review_margin": 0.1}
     score, review = asyncio.run(supervisor_module._judge_candidate(
-        {"payload": '{"task_id":"task"}'}, {"validation": {"status": "passed"}}, runtime))
+        {"payload": json.dumps({"task_id": TASK_ID})},
+        {"validation": {"status": "passed"}}, runtime))
 
     assert (score, review) == (0.95, "strong")
     assert len(calls) == 1
@@ -1062,7 +1068,7 @@ def test_supervisor_native_model_preparation(monkeypatch, operation, initial):
                "judge_native_download": initial != "disabled",
                "prompts": {"worker": "", "planner": "Keep the plan bounded.",
                            "judge": "Check the validation evidence."}}
-    task = {"payload": '{"task_id":"task"}'}
+    task = {"payload": json.dumps({"task_id": TASK_ID})}
     if operation == "judge":
         candidate = {"validation": {"status": "passed"}, "patch": "diff"}
         assert asyncio.run(supervisor_module._judge_candidate(task, candidate, runtime)) == (0.9, "valid")
@@ -1098,7 +1104,7 @@ def test_supervisor_native_model_failures(monkeypatch, operation, failure):
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_class(
         transport=httpx.MockTransport(lambda request: next(responses)), **kwargs))
     runtime = {"judge_url": "http://judge/v1", "judge_model": "judge-model", "judge_native_download": True}
-    task = {"payload": '{"task_id":"task"}'}
+    task = {"payload": json.dumps({"task_id": TASK_ID})}
     if operation == "judge":
         pending = supervisor_module._judge_candidate(task, {"validation": {"status": "passed"}}, runtime)
     else:
@@ -1111,7 +1117,7 @@ def test_supervisor_native_model_failures(monkeypatch, operation, failure):
 
 
 def test_pr_policy_fails_closed_and_publication_never_merges(monkeypatch):
-    task = {"repo": "org/repo", "task_id": "task-123", "issue": 7}
+    task = {"repo": "org/repo", "task_id": TASK_ID, "issue": 7}
     candidate = {"base_branch": "main", "base_sha": "base-sha", "edits": [
         {"path": "src/fix.py", "content": "fixed = True\n"}]}
     request_paths = []
@@ -1236,10 +1242,10 @@ def test_dispatch_injects_only_task_scoped_credentials_and_pinned_catalog(monkey
         monkeypatch.delenv("TASK_JOB_TTL_SECONDS_AFTER_FINISHED", raising=False)
     else:
         monkeypatch.setenv("TASK_JOB_TTL_SECONDS_AFTER_FINISHED", str(ttl))
-    task = {"task_id": "issue-123", "attempts": 1, "config_hash": catalog_hash,
+    task = {"task_id": TASK_ID, "attempts": 1, "config_hash": catalog_hash,
             "config_version": "1", "payload": '{"repo":"org/repo","repository_auth":"github-app"}', "plan": "test plan",
             "retry_feedback": '{"stage":"worker","reason":"no-op-edit","attempt":1}',
-            "repo": "org/repo", "credential_ref": "task-credential-issue-123", "role": role}
+            "repo": "org/repo", "credential_ref": "task-credential-" + TASK_ID, "role": role}
     runtime = {"coder_url": "http://coder", "coder_model": "coder-model", "coder_native_download": False,
                "acceptor_url": "https://gateway", "repo_policies": {},
                "catalog": (Path(__file__).resolve().parents[2] / "helm/orchestrator/files/agent-catalog.yaml").read_text()}
@@ -1249,7 +1255,7 @@ def test_dispatch_injects_only_task_scoped_credentials_and_pinned_catalog(monkey
         assert not any(method == "POST" for method, _path, _body in requests)
         return
     name = supervisor_module._dispatch_task(task, runtime)
-    assert name == "orchestrator-worker-issue-123-1"
+    assert name == "orchestrator-worker-" + TASK_ID[-24:] + "-1"
     job = requests[-1][2]
     assert requests[0][1] == "/api/v1/namespaces/orchestrator/configmaps/orchestrator-worker"
     assert job["kind"] == "Job"
@@ -1300,7 +1306,7 @@ def test_supervisor_reconstructs_candidate_diff_and_rejects_patch_mismatch(monke
         raise AssertionError(path)
 
     monkeypatch.setattr(supervisor_module, "_task_github", lambda *_args: github)
-    task = {"task_id": "task", "repo": "org/repo", "issue": 1}
+    task = {"task_id": TASK_ID, "repo": "org/repo", "issue": 1}
     candidate = {"base_sha": "a" * 40, "changed_files": ["src/fix.py"],
                  "edits": [{"path": "src/fix.py", "content": "value = 1\n"}],
                  "patch": "untrusted worker patch"}
@@ -1321,7 +1327,7 @@ def test_doc_candidate_verification_accepts_documentation_paths(monkeypatch, pat
         raise AssertionError(request_path)
 
     monkeypatch.setattr(supervisor_module, "_task_github", lambda *_args: github)
-    task = {"task_id": "task", "repo": "org/repo", "issue": 1, "role": "doc"}
+    task = {"task_id": TASK_ID, "repo": "org/repo", "issue": 1, "role": "doc"}
     candidate = {"base_sha": "a" * 40, "changed_files": [path],
                  "edits": [{"path": path, "content": content}], "patch": patch}
     assert supervisor_module._verified_candidate_patch(task, candidate)["patch"] == patch
@@ -1337,7 +1343,7 @@ def test_doc_candidate_verification_rejects_source_and_unsafe_paths(monkeypatch,
         raise AssertionError(request_path)
 
     monkeypatch.setattr(supervisor_module, "_task_github", lambda *_args: github)
-    task = {"task_id": "task", "repo": "org/repo", "issue": 1, "role": "doc"}
+    task = {"task_id": TASK_ID, "repo": "org/repo", "issue": 1, "role": "doc"}
     candidate = {"base_sha": "a" * 40, "changed_files": [path],
                  "edits": [{"path": path, "content": "Not documentation\n"}], "patch": "unused"}
     with pytest.raises(RuntimeError, match="candidate-edit-policy-violation"):
@@ -1354,7 +1360,7 @@ def test_doc_candidate_verification_rejects_symlink_blobs(monkeypatch):
         raise AssertionError(request_path)
 
     monkeypatch.setattr(supervisor_module, "_task_github", lambda *_args: github)
-    task = {"task_id": "task", "repo": "org/repo", "issue": 1, "role": "doc"}
+    task = {"task_id": TASK_ID, "repo": "org/repo", "issue": 1, "role": "doc"}
     candidate = {"base_sha": "a" * 40, "changed_files": ["docs/link.md"],
                  "edits": [{"path": "docs/link.md", "content": "Documentation\n"}], "patch": "unused"}
     with pytest.raises(RuntimeError, match="candidate-base-file-unsupported"):
@@ -1371,7 +1377,7 @@ def test_doc_candidate_verification_rejects_symlinked_ancestor(monkeypatch):
         raise AssertionError(request_path)
 
     monkeypatch.setattr(supervisor_module, "_task_github", lambda *_args: github)
-    task = {"task_id": "task", "repo": "org/repo", "issue": 1, "role": "doc"}
+    task = {"task_id": TASK_ID, "repo": "org/repo", "issue": 1, "role": "doc"}
     candidate = {"base_sha": "a" * 40, "changed_files": ["docs/link/guide.md"],
                  "edits": [{"path": "docs/link/guide.md", "content": "Documentation\n"}], "patch": "unused"}
     with pytest.raises(RuntimeError, match="candidate-base-file-unsupported"):
@@ -1385,119 +1391,8 @@ def test_doc_candidate_publication_rejects_source_paths_before_github_calls(monk
         pytest.fail("must reject before publication")
 
     monkeypatch.setattr(supervisor_module, "_task_github", lambda *_args: reject_github_call)
-    task = {"task_id": "task", "repo": "org/repo", "issue": 1, "role": "doc"}
+    task = {"task_id": TASK_ID, "repo": "org/repo", "issue": 1, "role": "doc"}
     candidate = {"base_branch": "main", "base_sha": "a" * 40,
                  "edits": [{"path": "src/app.py", "content": "value = 1\n"}]}
     with pytest.raises(RuntimeError, match="candidate-edit-policy-violation"):
         supervisor_module._publish_candidate(task, candidate)
-
-# --------------------------------------------------------------------------- #
-# Evaluation helpers
-# --------------------------------------------------------------------------- #
-
-
-def test_build_evaluation_prompt_injects_title_and_worker():
-    prompt = build_evaluation_prompt("Fix bug", "worker-7", "diff")
-    assert "Fix bug" in prompt
-    assert "worker-7" in prompt
-    assert "diff" in prompt
-
-
-def test_make_eval_result_shape():
-    result = make_eval_result("worker-1", 0.8, "good", {"output": "x"})
-    assert result["worker_id"] == "worker-1"
-    assert result["score"] == 0.8
-    assert result["review"] == "good"
-    assert result["output"] == {"output": "x"}
-
-
-def test_make_worker_output_shape():
-    output = make_worker_output("t-1", 3, "success", {"extra": "e"}, "2026-01-01")
-    assert output["task_id"] == "t-1"
-    assert output["worker_id"] == 3
-    assert output["status"] == "success"
-    assert output["extra"] == "e"
-    assert output["timestamp"] == "2026-01-01"
-
-
-# --------------------------------------------------------------------------- #
-# Acceptance / retry decision
-# --------------------------------------------------------------------------- #
-
-
-def test_passes_acceptance_above_threshold(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {"best_output": {"score": 0.8}, "task_id": "t-1", "iteration": 1, "max_iterations": 3}
-    assert passes_acceptance(state) is True
-
-
-def test_passes_acceptance_below_threshold(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {"best_output": {"score": 0.4}, "task_id": "t-1", "iteration": 1, "max_iterations": 3}
-    assert passes_acceptance(state) is False
-
-
-def test_should_retry_proceeds_to_gate_when_passing(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {
-        "best_output": {"score": 0.9},
-        "task_id": "t-1",
-        "iteration": 1,
-        "max_iterations": 3,
-    }
-    assert should_retry(state) == "gate"
-
-
-def test_should_retry_retries_when_failing(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {
-        "best_output": {"score": 0.4},
-        "task_id": "t-1",
-        "iteration": 1,
-        "max_iterations": 3,
-    }
-    assert should_retry(state) == "retry"
-
-
-def test_should_retry_no_output_retries(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {
-        "best_output": None,
-        "task_id": "t-1",
-        "iteration": 1,
-        "max_iterations": 3,
-    }
-    assert should_retry(state) == "retry"
-
-
-def test_should_retry_no_output_gates_at_max(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {
-        "best_output": None,
-        "task_id": "t-1",
-        "iteration": 3,
-        "max_iterations": 3,
-    }
-    assert should_retry(state) == "gate"
-
-
-def test_should_retry_retries_at_max_iterations(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {
-        "best_output": {"score": 0.4},
-        "task_id": "t-1",
-        "iteration": 3,
-        "max_iterations": 3,
-    }
-    assert should_retry(state) == "gate"
-
-
-def test_should_retry_passing_at_max_iterations(monkeypatch):
-    monkeypatch.setenv("ACCEPTANCE_THRESHOLD", "0.7")
-    state = {
-        "best_output": {"score": 0.9},
-        "task_id": "t-1",
-        "iteration": 3,
-        "max_iterations": 3,
-    }
-    assert should_retry(state) == "gate"

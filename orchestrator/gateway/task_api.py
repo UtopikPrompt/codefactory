@@ -83,6 +83,8 @@ def safe_failure_details(details):
 
 def append_event(db, task_id, attempt, actor, action, outcome, *, reason=None, validation_status=None, score=None,
                  review_topics=(), failure_details=None):
+    if not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id):
+        raise ValueError("invalid-task-id")
     safe_reason = reason if reason in EVENT_REASONS else None
     safe_validation = validation_status if validation_status in ("passed", "failed", "not-run") else None
     safe_score = score if type(score) in (int, float) and 0 <= score <= 1 else None
@@ -202,12 +204,9 @@ class TaskAPI:
         parsed = gateway.urlsplit(self.handler.path)
         task_id = parsed.path.removeprefix("/api/v1/tasks/").removesuffix("/sync").removesuffix("/retry")
         query = gateway.parse_qs(parsed.query)
-        if not gateway.re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", task_id):
-            raise ValueError("invalid-task-id")
+        task_id = gateway._validate_assigned_task_id(task_id)
         repo = query.get("repo", [None])[0]
         task = db.execute("SELECT * FROM tasks WHERE task_id=?", (task_id,)).fetchone()
-        if task is None and task_id.isdigit() and repo:
-            task = db.execute("SELECT * FROM tasks WHERE lower(repo)=lower(?) AND issue=?", (repo, int(task_id))).fetchone()
         if task and repo and repo.lower() != (task["repo"] or "").lower():
             raise PermissionError("repository-mismatch")
         return task
@@ -275,10 +274,8 @@ class TaskAPI:
             raise ValueError("gateway-assignment-required")
         if gateway._is_external_workflow_payload(payload) and issue is None:
             raise ValueError("issue-required")
-        if "task_id" in payload:
-            gateway._validate_assigned_task_id(payload["task_id"])
-            if issue is not None and str(payload["task_id"]) != str(issue):
-                raise ValueError("issue-mismatch")
+        if "task_id" in payload or "task_id" in payload.get("payload", {}):
+            raise ValueError("task-id-assigned-by-gateway")
         if not handler._transport_allowed():
             raise gateway.CredentialError("transport-not-allowed")
         policy = gateway._github_app().policy(repo)
@@ -296,9 +293,7 @@ class TaskAPI:
         task_role = inherited_role if retry_of else validated_role
         if task_role not in ("coder", "doc"):
             raise ValueError("task-role-invalid")
-        task_id = "issue-" + gateway.hashlib.sha256(f"{repo.lower()}#{issue}".encode()).hexdigest()[:32] if issue else gateway.uuid.uuid4().hex
-        if retry_of:
-            task_id = "issue-" + gateway.hashlib.sha256(f"retry:{retry_of}:{retry_key}".encode()).hexdigest()[:32]
+        task_id = gateway._validate_assigned_task_id(gateway.uuid.uuid4().hex)
         assigned = gateway.copy.deepcopy(payload)
         assigned.pop("role", None)
         assigned.pop("task_role", None)
@@ -311,17 +306,35 @@ class TaskAPI:
         try:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute("SELECT * FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if old is None and not retry_of and repo is not None and issue is not None:
+                old = db.execute(
+                    "SELECT * FROM tasks WHERE lower(repo)=lower(?) AND issue=? AND retry_of IS NULL",
+                    (repo, issue),
+                ).fetchone()
             if old:
                 db.commit()
                 code = 409 if old["status"] == "failed" else 202
-                handler._json(code, {"task_id": task_id, "repo": repo, "status": old["status"], "replayed": True})
+                handler._json(code, {
+                    "task_id": old["task_id"], "repo": repo, "status": old["status"], "replayed": True,
+                })
                 return
             if retry_of:
                 parent = db.execute("SELECT * FROM tasks WHERE task_id=?", (retry_of,)).fetchone()
-                child = db.execute("SELECT task_id FROM tasks WHERE retry_of=?", (retry_of,)).fetchone()
+                child = db.execute(
+                    "SELECT task_id,retry_key,status FROM tasks WHERE retry_of=?", (retry_of,)
+                ).fetchone()
                 if child:
                     db.commit()
-                    handler._json(409, {"error": "retry-already-created", "task_id": child["task_id"]})
+                    if child["retry_key"] == retry_key:
+                        handler._json(202, {
+                            "task_id": child["task_id"], "repo": repo,
+                            "status": child["status"], "replayed": True,
+                        })
+                    else:
+                        handler._json(
+                            409,
+                            {"error": "retry-already-created", "task_id": child["task_id"]},
+                        )
                     return
                 if not parent or parent["status"] != "failed" or not parent["result"]:
                     db.commit()
@@ -380,8 +393,7 @@ class TaskAPI:
             return
         prefix = "/api/v1/supervisor/tasks/" if supervisor else "/api/v1/tasks/"
         task_id = gateway.urlsplit(handler.path).path.removeprefix(prefix).removesuffix("/credentials")
-        if not gateway.re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", task_id):
-            raise ValueError("invalid-task-id")
+        task_id = gateway._validate_assigned_task_id(task_id)
         db = gateway._task_db()
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -433,8 +445,7 @@ class TaskAPI:
             callback = handler.headers.get("X-Task-Token", "")
             if not callback or not task["callback_hash"] or not gateway.hmac.compare_digest(gateway.hashlib.sha256(callback.encode()).hexdigest(), task["callback_hash"]):
                 raise PermissionError("task-callback-denied")
-            legacy_id = gateway.urlsplit(handler.path).path.rsplit("/", 1)[1].isdigit() and repo is not None
-            if str(payload.get("task_id")) != (str(task["issue"]) if legacy_id else task["task_id"]):
+            if payload.get("task_id") != task["task_id"]:
                 raise ValueError("task-id-mismatch")
             if (repo or "").lower() != (task["repo"] or "").lower() or issue != task["issue"]:
                 raise ValueError("result-identity-mismatch")
@@ -500,11 +511,12 @@ class TaskAPI:
             handler._json(401, {"error": "supervisor-unauthorized"})
             return
         task_id = gateway.urlsplit(handler.path).path.removeprefix("/api/v1/supervisor/tasks/")
-        if not gateway.re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", task_id):
-            raise ValueError("invalid-task-id")
+        task_id = gateway._validate_assigned_task_id(task_id)
+        if payload.get("task_id") != task_id:
+            raise ValueError("invalid-supervisor-result")
         claim_owner = payload.pop("claim_owner", None)
         claim_attempt = payload.pop("attempt", None)
-        if payload.get("task_id") != task_id or payload.get("status") not in ("completed", "failed"):
+        if payload.get("status") not in ("completed", "failed"):
             raise ValueError("invalid-supervisor-result")
         if (not isinstance(claim_owner, str) or not claim_owner or len(claim_owner) > 256
                 or type(claim_attempt) is not int or not 1 <= claim_attempt <= 8):

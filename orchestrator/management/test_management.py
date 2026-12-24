@@ -18,6 +18,7 @@ from app import create_app as actual_create_app
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+TASK_ID = "1" * 32
 APP_VALUES = yaml.safe_load((Path(__file__).resolve().parents[2] / "helm/orchestrator/example.values.yaml").read_text())["githubAuth"]
 SECRET_REFS = {
     "githubAppKey": {"name": "test-app-key", "key": "private-key.pem"},
@@ -90,7 +91,7 @@ def boundary(tmp_path):
                 "GITHUB_REPOSITORY_POLICIES": json.dumps([{"repository": "org/repo"}]),
                 "MANAGEMENT_RUNTIME_CONFIG_FILE": str(runtime), "MANAGEMENT_GATEWAY_URL": "https://gateway.example",
                 "MANAGEMENT_SERVICE_TOKEN": "management-service-test-only-at-least-32-characters"}
-    upstream = Mock(return_value=httpx.Response(202, json={"task_id": "task-1", "status": "queued"}))
+    upstream = Mock(return_value=httpx.Response(202, json={"task_id": TASK_ID, "status": "queued"}))
     client = TestClient(create_app(settings, httpx.MockTransport(upstream), keys))
 
     def token(**changes):
@@ -101,6 +102,21 @@ def boundary(tmp_path):
                            "X-Management-Request": "1"})
     connect_github(client)
     return client, upstream, token, settings
+
+
+def test_management_rejects_malformed_gateway_task_ids(boundary):
+    client, upstream, _, _ = boundary
+    assert client.get("/management/api/tasks/task-1").status_code == 400
+    upstream.return_value = httpx.Response(
+        200,
+        json={"task_id": "task-1", "role": "coder", "status": "queued"},
+    )
+    assert client.get("/management/api/tasks/" + TASK_ID).status_code == 502
+    upstream.return_value = httpx.Response(
+        200,
+        json={"tasks": [{"task_id": "task-1"}], "total": 1, "limit": 25, "offset": 0},
+    )
+    assert client.get("/management/api/tasks").status_code == 502
 
 
 def test_admin_login_without_oidc(boundary, tmp_path):
@@ -126,7 +142,7 @@ def test_admin_login_without_oidc(boundary, tmp_path):
     assert "admin-test-password-only" not in client.get("/management/api/session").text
     assert client.post("/management/api/tasks", json={}).status_code == 403
     connect_github(client)
-    upstream.return_value = httpx.Response(202, json={"task_id": "task-1", "status": "queued"})
+    upstream.return_value = httpx.Response(202, json={"task_id": TASK_ID, "status": "queued"})
     response = client.post("/management/api/tasks", json={"repo": "org/repo", "issue_number": 7},
                            headers={"Origin": settings["MANAGEMENT_PUBLIC_ORIGIN"], "X-Management-Request": "1"})
     assert response.status_code == 202
@@ -191,12 +207,12 @@ def test_admin_operations_without_repository_access(boundary, tmp_path, reposito
     assert client.get("/management/api/repositories").json() == {"repositories": []}
     upstream.assert_called_once()
     assert upstream.call_args.args[0].url.path == "/api/v1/config"
-    upstream.return_value = httpx.Response(200, json={"tasks": [{"task_id": "task-1", "role": "doc", "patch": "private"}],
+    upstream.return_value = httpx.Response(200, json={"tasks": [{"task_id": TASK_ID, "role": "doc", "patch": "private"}],
                                                     "total": 1, "limit": 25, "offset": 0})
-    assert client.get("/management/api/tasks").json()["tasks"] == [{"task_id": "task-1", "role": "doc"}]
-    upstream.return_value = httpx.Response(200, json={"task_id": "task-1", "role": "doc", "result": {"patch": "private"}})
-    assert client.get("/management/api/tasks/task-1").json() == {
-        "task_id": "task-1",
+    assert client.get("/management/api/tasks").json()["tasks"] == [{"task_id": TASK_ID, "role": "doc"}]
+    upstream.return_value = httpx.Response(200, json={"task_id": TASK_ID, "role": "doc", "result": {"patch": "private"}})
+    assert client.get("/management/api/tasks/" + "1" * 32).json() == {
+        "task_id": TASK_ID,
         "role": "doc",
         "execution": {
             "job_name": None,
@@ -369,28 +385,28 @@ def test_csrf_size_and_content_type_guards(boundary):
 
 def test_task_and_config_summaries_are_allowlisted(boundary):
     client, upstream, _, _ = boundary
-    upstream.return_value = httpx.Response(200, json={"task_id": "task-1", "repo": "org/repo", "status": "completed",
+    upstream.return_value = httpx.Response(200, json={"task_id": TASK_ID, "repo": "org/repo", "status": "completed",
         "result": {"pr_url": "https://github.com/org/repo/pull/8", "status": "candidate_failed",
                    "validation": {"status": "failed", "output": "private"},
                    "error": "candidate-validation-not-passed", "patch": "private", "token": "secret"},
         "payload": "private", "job": {"name": "worker-job-1", "env": "secret"}, "credential_ref": "secret"})
-    detail = client.get("/management/api/tasks/task-1")
+    detail = client.get("/management/api/tasks/" + "1" * 32)
     assert detail.json()["pr_url"] == "https://github.com/org/repo/pull/8"
     assert detail.json()["execution"] == {"job_name": "worker-job-1", "worker_status": "candidate_failed",
                                            "validation_status": "failed", "error": "candidate-validation-not-passed",
                                            "report_failed": False}
     assert "secret" not in detail.text and "private" not in detail.text and "token" not in detail.text
-    upstream.return_value = httpx.Response(200, json={"task_id": "task-1", "status": "failed",
+    upstream.return_value = httpx.Response(200, json={"task_id": TASK_ID, "status": "failed",
         "result": {"error": "request failed https://user:token@example.com"},
         "job": {"name": "invalid/name", "env": "secret"}})
-    unsafe = client.get("/management/api/tasks/task-1").json()["execution"]
+    unsafe = client.get("/management/api/tasks/" + "1" * 32).json()["execution"]
     assert unsafe["error"] is None and unsafe["job_name"] is None
-    upstream.return_value = httpx.Response(200, json={"task_id": "task-1", "status": "failed",
+    upstream.return_value = httpx.Response(200, json={"task_id": TASK_ID, "status": "failed",
         "result": {"error": "A" * 40}})
-    assert client.get("/management/api/tasks/task-1").json()["execution"]["error"] is None
-    upstream.return_value = httpx.Response(200, json={"task_id": "task-1", "repo": "org/repo",
+    assert client.get("/management/api/tasks/" + "1" * 32).json()["execution"]["error"] is None
+    upstream.return_value = httpx.Response(200, json={"task_id": TASK_ID, "repo": "org/repo",
                                                        "result": {"pr_url": "https://evil.example"}})
-    assert client.get("/management/api/tasks/task-1").json()["pr_url"] is None
+    assert client.get("/management/api/tasks/" + "1" * 32).json()["pr_url"] is None
     upstream.return_value = httpx.Response(200, json={"version": "1", "hash": "a" * 64,
         "models": [{"role": "coder", "model": "configured-coder", "availability": "unknown",
                     "native_download": True},
@@ -407,17 +423,17 @@ def test_task_and_config_summaries_are_allowlisted(boundary):
 
 def test_listing_and_upstream_failures(boundary):
     client, upstream, _, _ = boundary
-    upstream.return_value = httpx.Response(200, json={"tasks": [{"task_id": "task-1", "payload": "secret"}],
+    upstream.return_value = httpx.Response(200, json={"tasks": [{"task_id": TASK_ID, "payload": "secret"}],
                                                      "total": 1, "limit": 25, "offset": 0})
     response = client.get("/management/api/tasks?limit=25&status=running")
-    assert response.json()["tasks"] == [{"task_id": "task-1"}]
+    assert response.json()["tasks"] == [{"task_id": TASK_ID}]
     assert upstream.call_args.args[0].url.params["status"] == "running"
     assert client.get("/management/api/tasks?token=no").status_code == 400
     upstream.return_value = httpx.Response(500, text="secret")
-    response = client.get("/management/api/tasks/task-1")
+    response = client.get("/management/api/tasks/" + "1" * 32)
     assert response.status_code == 502 and "secret" not in response.text
     upstream.return_value = httpx.Response(302, headers={"Location": "https://attacker.example"})
-    assert client.get("/management/api/tasks/task-1").status_code == 502
+    assert client.get("/management/api/tasks/" + "1" * 32).status_code == 502
 
 
 def test_config_changes_require_same_origin_and_forward_versioned_drafts(boundary):
@@ -448,14 +464,14 @@ def test_config_changes_require_same_origin_and_forward_versioned_drafts(boundar
 def test_coordination_summary_allowlists_feedback_and_review_score(boundary):
     client, upstream, _, _ = boundary
     upstream.return_value = httpx.Response(200, json={
-        "task_id": "task-1", "status": "completed",
+        "task_id": TASK_ID, "status": "completed",
         "coordination": {"plan_recorded": True, "plan": "private",
                          "latest_feedback": {"stage": "judge", "attempt": 2, "reason": "private",
                                              "review_topics": ["tests", "private", "security", "tests"],
                                              "review": "secret"}},
         "result": {"score": 0.75, "review": "secret", "patch": "private"},
     })
-    response = client.get("/management/api/tasks/task-1")
+    response = client.get("/management/api/tasks/" + "1" * 32)
     assert response.json()["coordination"] == {
         "plan_recorded": True, "judge_score": 0.75,
         "latest_feedback": {"stage": "judge", "attempt": 2, "review_topics": ["tests", "security"]},
@@ -466,7 +482,7 @@ def test_coordination_summary_allowlists_feedback_and_review_score(boundary):
 def test_task_events_expose_only_bounded_operational_fields(boundary):
     client, upstream, _, _ = boundary
     upstream.return_value = httpx.Response(200, json={
-        "task_id": "task-1", "status": "failed", "events": [{
+        "task_id": TASK_ID, "status": "failed", "events": [{
             "timestamp": 1760000000, "attempt": 2, "actor": "judge", "action": "review",
             "outcome": "rejected", "reason": "judge-rejected", "score": 0.4,
             "review_topics": ["tests", "security", "private"], "review": "secret review",
@@ -501,7 +517,7 @@ def test_task_events_expose_only_bounded_operational_fields(boundary):
                                 "summary": "Worker copied private source."},
         }],
     })
-    response = client.get("/management/api/tasks/task-1")
+    response = client.get("/management/api/tasks/" + "1" * 32)
     assert response.json()["events"] == [{
         "timestamp": 1760000000, "attempt": 2, "actor": "judge", "action": "review",
         "outcome": "rejected", "reason": "judge-rejected", "validation_status": None,
@@ -537,7 +553,7 @@ def test_task_events_expose_only_bounded_operational_fields(boundary):
 def test_management_task_events_expose_safe_edit_rejection_context_and_legacy_gap(boundary):
     client, upstream, _, _ = boundary
     upstream.return_value = httpx.Response(200, json={
-        "task_id": "task-1", "status": "failed", "events": [{
+        "task_id": TASK_ID, "status": "failed", "events": [{
             "timestamp": 1760000000, "attempt": 1, "actor": "worker", "action": "candidate",
             "outcome": "failed", "reason": "validation-failed", "validation_status": "failed",
             "failure_details": {
@@ -552,7 +568,7 @@ def test_management_task_events_expose_safe_edit_rejection_context_and_legacy_ga
         }],
     })
 
-    response = client.get("/management/api/tasks/task-1")
+    response = client.get("/management/api/tasks/" + "1" * 32)
 
     assert response.status_code == 200
     events = response.json()["events"]
@@ -577,9 +593,9 @@ def test_management_task_events_expose_safe_edit_rejection_context_and_legacy_ga
 def test_coordination_summary_handles_missing_and_invalid_records(boundary, coordination, score):
     client, upstream, _, _ = boundary
     upstream.return_value = httpx.Response(200, json={
-        "task_id": "task-1", "coordination": coordination, "result": {"score": score},
+        "task_id": TASK_ID, "coordination": coordination, "result": {"score": score},
     })
-    assert client.get("/management/api/tasks/task-1").json()["coordination"] == {
+    assert client.get("/management/api/tasks/" + "1" * 32).json()["coordination"] == {
         "plan_recorded": False, "latest_feedback": None, "judge_score": None,
     }
 
@@ -587,13 +603,17 @@ def test_coordination_summary_handles_missing_and_invalid_records(boundary, coor
 @pytest.mark.parametrize("score", [0, 1])
 def test_judge_score_accepts_range_boundaries(boundary, score):
     client, upstream, _, _ = boundary
-    upstream.return_value = httpx.Response(200, json={"task_id": "task-1", "result": {"score": score}})
-    assert client.get("/management/api/tasks/task-1").json()["coordination"]["judge_score"] == score
+    upstream.return_value = httpx.Response(200, json={"task_id": TASK_ID, "result": {"score": score}})
+    assert client.get("/management/api/tasks/" + "1" * 32).json()["coordination"]["judge_score"] == score
 
 
 def test_no_configuration_or_deployment_mutations(boundary):
     client, upstream, _, _ = boundary
-    for path in ("/management/api/config", "/management/api/deploy", "/management/api/tasks/task-1/retry"):
+    for path in (
+        "/management/api/config",
+        "/management/api/deploy",
+        "/management/api/tasks/" + TASK_ID + "/retry",
+    ):
         assert client.post(path, json={}).status_code == 405
     assert client.post("/management/api/config/validate", json={}).status_code == 400
     assert client.post("/management/api/config/apply", json={}).status_code == 400
@@ -729,7 +749,8 @@ def test_management_helm_opt_in_and_snapshot(tmp_path):
     assert "component: management" not in default
     assert subprocess.run([*base, "--set", "management.enabled=true"], capture_output=True, check=False).returncode != 0
     values.write_text(yaml.safe_dump({**HELM_TEST_VALUES,
-        "management": {"enabled": True, "authMode": "oidc", "image": "example/management:test",
+        "management": {"enabled": True, "authMode": "oidc",
+                       "image": "registry.example.invalid/management@sha256:" + "a" * 64,
         "publicOrigin": "https://factory.example",
         "oidc": {"issuer": "https://identity.example", "audience": "management",
                  "jwksUrl": "https://identity.example/keys", "allowedSubjects": ["operator"]}}}))
@@ -755,7 +776,8 @@ def test_management_helm_admin_password_uses_external_ref(tmp_path, command):
         "name": "external-admin-password", "key": "password",
     }}
     values.write_text(yaml.safe_dump({**HELM_TEST_VALUES, "secretRefs": refs, "management": {
-        "enabled": True, "publicOrigin": "https://factory.example", "image": "example/management:test",
+        "enabled": True, "publicOrigin": "https://factory.example",
+        "image": "registry.example.invalid/management@sha256:" + "a" * 64,
         "authMode": "admin", "admin": {"username": "admin"}}}))
     arguments = ["helm", command, *(["test"] if command == "template" else []), str(chart), "-f", str(values)]
     result = subprocess.run(arguments, text=True, capture_output=True, check=False)

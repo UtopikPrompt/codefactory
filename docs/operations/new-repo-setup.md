@@ -87,25 +87,24 @@ shares the kernel and is not a substitute for VM isolation against hostile kerne
 
 `POST /api/v1/tasks/spawn` accepts the drain envelope (`name`, `ref`, `payload` with
 `repo` and positive integer `issue_number`) or flat `repo`/`issue_number`. Optional
-input `task_id` must match the issue number. Conflicting nested/top-level identities
+input `task_id` is rejected; the gateway assigns the opaque identifier. Conflicting nested/top-level identities
 are rejected. Caller-provided titles, URLs, refs, and default branches are not trusted
 for implementation: the worker fetches the issue and actual default-branch commit
 from `api.github.com`. Each assigned Job has one completion and an isolated temporary
 workspace; it never respawns. Tokens stay in HTTP headers, outside prompts and validation.
 
-The response contains a repository-scoped opaque `task_id`. Clients must retain it:
+The response contains an opaque `task_id`. Clients must retain the exact value:
 
 ```text
-GET  /api/v1/tasks/{opaque_task_id}
-POST /api/v1/tasks/{opaque_task_id}
-GET  /api/v1/tasks/2?repo=owner%2Frepository
+GET  /api/v1/tasks/3f6c8e2a4d9b4f7ca1e5067b92d8c401
+POST /api/v1/tasks/3f6c8e2a4d9b4f7ca1e5067b92d8c401
 ```
 
 Task lookup requires the management service credential; Actions intake and retry
 require `Authorization: Bearer <verified-actions-oidc-jwt>`. Management intake uses
 its separate service credential and an authorized repository identity. Callbacks
-require their assigned task token and matching repository identity. A bare numeric lookup is not supported because issue numbers
-collide across repositories. Legacy numeric reports require the repo-qualified URL.
+require their assigned task token and matching repository identity. Exact opaque
+task identifiers do not alias issue numbers or repository-qualified issue lookups.
 GET returns the recorded `queued`, `running`, `completed`, or `failed` state, stored
 result, Job metadata, and lifecycle sync status. `running` means dispatched, not a
 verified Kubernetes pod phase. A report must contain matching `task_id`, `repo`,
@@ -222,7 +221,7 @@ Check the workflow run:
 
 An accepted response has this shape (the ID is opaque):
 ```
-{"task_id":"issue-...","status":"running","repo":"owner/repository"}
+{"task_id":"3f6c8e2a4d9b4f7ca1e5067b92d8c401","status":"queued","repo":"owner/repository"}
 ```
 
 Retain the task ID and check authenticated task GET state. Only a completed recorded

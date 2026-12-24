@@ -18,7 +18,8 @@ githubAuth:
 # Supervisor (codefactory-supervisor) Deployment — the resident LangGraph loop.
 # Shared values for both the supervisor and task-acceptor resources.
 supervisor:
-  image: "ghcr.io/utopikprompt/codefactory-supervisor:latest"
+  # Non-live validation reference. Release overlays must replace this with a real digest.
+  image: "registry.example.invalid/codefactory-supervisor@sha256:1111111111111111111111111111111111111111111111111111111111111111"
   imagePullPolicy: Always
   replicas: 1
   labels:
@@ -60,7 +61,8 @@ supervisor:
 # are grouped here.
 worker:
   name: worker
-  image: "ghcr.io/utopikprompt/codefactory-worker:latest"
+  # Non-live validation reference. Release overlays must replace this with a real digest.
+  image: "registry.example.invalid/codefactory-worker@sha256:2222222222222222222222222222222222222222222222222222222222222222"
   imagePullPolicy: Always
   labels:
     app: orchestrator
@@ -81,7 +83,8 @@ worker:
 # (e.g. `docker buildx build`), exactly like the supervisor and coder-worker
 # images. Overridable via values.
 gateway:
-  image: "ghcr.io/utopikprompt/codefactory-gateway:latest"
+  # Non-live validation reference. Release overlays must replace this with a real digest.
+  image: "registry.example.invalid/codefactory-gateway@sha256:3333333333333333333333333333333333333333333333333333333333333333"
   imagePullPolicy: IfNotPresent
   transportMode: edge-tls
   ingress:
@@ -135,8 +138,8 @@ agentCatalog:
 
 management:
   enabled: false
-  image: "ghcr.io/utopikprompt/codefactory-management:latest"
-  imageDigest: ""
+  # Non-live validation reference. Release overlays must replace this with a real digest.
+  image: "registry.example.invalid/codefactory-management@sha256:4444444444444444444444444444444444444444444444444444444444444444"
   imagePullPolicy: IfNotPresent
   github:
     clientId: ""

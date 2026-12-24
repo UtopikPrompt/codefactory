@@ -32,9 +32,9 @@ acceptance evidence, and blockers.
   task ID. Add a regression test for this mapping when graph invocation is
   implemented.
 - Invoke LangGraph from the resident claimed-task path. Do not wrap the current
-  procedural workflow in a no-op graph and do not replace its verified
-  candidate, judge, scoped worker, or publication behavior with the legacy
-  mock-only `TaskState` graph.
+  procedural workflow in a no-op graph. The durable graph is the only runtime
+  and directly invokes verified candidate, real worker-job, judge, scoped
+  worker, and publication behavior.
 - Preserve the current human gate: publication opens or reuses an open PR and
   never merges it. The task branch and existing-open-PR lookup make replay
   idempotent; a GitHub duplicate-create response is reconciled by rereading the
@@ -73,8 +73,8 @@ acceptance evidence, and blockers.
   the current claim and attempt and requires the DB-recorded PR URL.
 - **Graph boundary:** the compiled durable graph invokes actual plan, dispatch,
   candidate wait, judge, publication, and completion operations. It does not
-  call the legacy mock-only `TaskState` workflow. Candidate and other business
-  results are not copied into checkpoint state.
+  have a legacy wrapper or mock-mode implementation. Candidate and other
+  business results are not copied into checkpoint state.
 
 ### Tasks
 

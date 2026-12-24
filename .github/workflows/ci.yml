@@ -24,10 +24,10 @@ env:
   CHART_VALUES_FILE: helm/orchestrator/example.values.yaml
   CHART_SET_VALUES: management.enabled=true
   CHART_EXPECTED_IMAGES: |
-    ghcr.io/utopikprompt/codefactory-gateway:latest
-    ghcr.io/utopikprompt/codefactory-management:latest
-    ghcr.io/utopikprompt/codefactory-supervisor:latest
-    ghcr.io/utopikprompt/codefactory-worker:latest
+    registry.example.invalid/codefactory-gateway@sha256:3333333333333333333333333333333333333333333333333333333333333333
+    registry.example.invalid/codefactory-management@sha256:4444444444444444444444444444444444444444444444444444444444444444
+    registry.example.invalid/codefactory-supervisor@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    registry.example.invalid/codefactory-worker@sha256:2222222222222222222222222222222222222222222222222222222222222222
   REGISTRY: ghcr.io
   PUBLISH_IMAGES: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.GHCR_PUBLISH_ENABLED == 'true' }}
 

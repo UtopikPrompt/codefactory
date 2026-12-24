@@ -12,6 +12,13 @@ repository owns the gateway, management UI/API, supervisor, worker, and the
 The repository split does not itself publish artifacts, change a cluster, or
 perform a deployment cutover.
 
+The chart has no mutable image defaults. Gateway, supervisor, worker, and
+management images must be digest-only `repository@sha256:...` references.
+Tracked `registry.example.invalid` values are non-live validation sentinels
+and cannot be deployed. A release must replace all four with independently
+verified registry digests. Helm validation rejects tags and separate image
+digest overlays.
+
 ## CI Pipeline
 
 Both product repositories use matching lint, Python test, Helm validation,

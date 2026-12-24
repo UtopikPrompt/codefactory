@@ -14,6 +14,13 @@ from jsonschema import Draft202012Validator
 
 MAX_TOTAL_ATTEMPTS = 8
 TASK_DB_PATH = os.environ.get("TASK_DB_PATH", "/data/tasks/tasks.sqlite3")
+TASK_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def validate_task_id(task_id):
+    if not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id):
+        raise ValueError("invalid-task-id")
+    return task_id
 
 
 def task_database(path: str | None = None):

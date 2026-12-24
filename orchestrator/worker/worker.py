@@ -352,7 +352,7 @@ class GitHub:
         task_id = os.environ.get("ASSIGNED_TASK_ID", "")
         callback = os.environ.get("TASK_CALLBACK_TOKEN", "")
         base = os.environ.get("ACCEPTOR_URL", "")
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", task_id) or not callback or not base.startswith("https://"):
+        if not re.fullmatch(r"[0-9a-f]{32}", task_id) or not callback or not base.startswith("https://"):
             raise TaskFailure("repository-broker-not-configured")
         try:
             async with self.client.stream("POST", base.rstrip("/") + "/api/v1/tasks/" + task_id + "/credentials",
@@ -693,18 +693,11 @@ async def run_worker(
 
 
 def _validate_assigned_task(task_id, payload) -> str:
-    if type(task_id) is int and task_id >= 0:
-        task_id = str(task_id)
-    if (
-        not isinstance(task_id, str)
-        or task_id == "unknown"
-        or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?", task_id)
-    ):
+    if not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id):
         raise ValueError("invalid-assigned-task-id")
     if not isinstance(payload, dict) or not payload or not isinstance(payload.get("payload", {}), dict):
         raise ValueError("invalid-assigned-task-payload")
-    payload_id = payload.get("task_id", payload.get("payload", {}).get("issue_number"))
-    if payload_id is not None and str(payload_id) != task_id:
+    if payload.get("task_id") != task_id:
         raise ValueError("assigned-task-id-mismatch")
     return task_id
 
@@ -853,6 +846,8 @@ async def _report_result(
     task_id: str,
     final: dict,
 ) -> dict:
+    if not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id):
+        raise TaskFailure("invalid-assigned-task-id")
     _validate_gateway_url(acceptor_url)
     _reject_secret_content(json.dumps(final))
     url = f"{acceptor_url}/api/v1/tasks/{task_id}"

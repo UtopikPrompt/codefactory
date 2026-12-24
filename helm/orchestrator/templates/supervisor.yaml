@@ -41,7 +41,7 @@ spec:
         fsGroup: 1001
       containers:
         - name: supervisor
-          image: {{ .Values.supervisor.image | default "ghcr.io/utopikprompt/codefactory-supervisor:latest" }}
+          image: {{ required "supervisor.image must be a digest-only reference" .Values.supervisor.image }}
           imagePullPolicy: Always
           ports:
             - name: metrics

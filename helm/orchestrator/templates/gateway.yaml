@@ -36,7 +36,7 @@ spec:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       containers:
         - name: gateway
-          image: {{ .Values.gateway.image | default "ghcr.io/utopikprompt/codefactory-gateway:latest" }}
+          image: {{ required "gateway.image must be a digest-only reference" .Values.gateway.image }}
           imagePullPolicy: {{ .Values.gateway.imagePullPolicy | default "Always" }}
           ports:
             - name: gateway

@@ -40,23 +40,7 @@ class SupervisorLoop:
             "GITHUB_AUTH_MODE", "CODEFACTORY_AUTH_MODE"}.intersection(supervisor.os.environ):
             raise ValueError("repository-authentication-configuration-invalid")
         self.supervisor = supervisor
-        self.graph = supervisor.create_supervisor_graph()
         self.logger = supervisor.logger
-
-    def _record_task_metrics(self, state, start_time):
-        supervisor = self.supervisor
-        duration = max(0.0, asyncio.get_running_loop().time() - start_time)
-        supervisor.DURATION.observe(duration)
-        status = state.get("status", "unknown")
-        supervisor.TASKS.labels(status=status).inc()
-        supervisor.ITERATIONS.inc(state.get("iteration", 1))
-        if state.get("best_output"):
-            supervisor.BEST_SCORE.set(state["best_output"].get("score", 0.0))
-        supervisor.SUPERVISOR_STATE.set(self._state_to_value(status))
-        supervisor.CURRENT_ITERATION.set(state.get("iteration", 1))
-        supervisor.logger.info(
-            f"[{state['task_id']}] Metrics: status={status} duration={duration:.2f}s "
-            f"best_score={state['best_output']['score'] if state.get('best_output') else 'n/a'}")
 
     async def _handle_task_failure(self, db, task, owner, stage, error):
         supervisor = self.supervisor
@@ -114,18 +98,6 @@ class SupervisorLoop:
         mapping = {"idle": 0.0, "planning": 1.0, "executing": 2.0, "evaluating": 3.0,
                    "complete": 4.0, "failed": -1.0, "error": -2.0}
         return mapping.get(status, -9.0)
-
-    async def run_task(self, task):
-        supervisor = self.supervisor
-        start_time = asyncio.get_running_loop().time()
-        supervisor.ACTIVE_TASKS.inc()
-        supervisor.SUPERVISOR_STATE.set(self._state_to_value("planning"))
-        try:
-            result = await self.graph.ainvoke(task)
-            self._record_task_metrics(result, start_time)
-            return result
-        finally:
-            supervisor.ACTIVE_TASKS.dec()
 
     async def process_next_durable_task(self):
         supervisor = self.supervisor

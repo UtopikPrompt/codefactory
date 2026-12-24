@@ -85,12 +85,6 @@ def is_external_workflow_payload(payload):
 
 
 def validate_assigned_task_id(task_id):
-    if type(task_id) is int and task_id >= 0:
-        task_id = str(task_id)
-    if (
-        not isinstance(task_id, str)
-        or task_id == "unknown"
-        or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?", task_id)
-    ):
+    if not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id):
         raise ValueError("invalid-assigned-task-id")
     return task_id

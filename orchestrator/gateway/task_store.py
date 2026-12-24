@@ -5,6 +5,14 @@ import sqlite3
 import time
 
 
+def validate_task_id(task_id):
+    import re
+
+    if not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id):
+        raise ValueError("invalid-task-id")
+    return task_id
+
+
 def connect_task_database(path, init_lock):
     path = path or os.environ.get("TASK_DB_PATH", "/data/tasks/tasks.sqlite3")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -52,6 +60,7 @@ def connect_task_database(path, init_lock):
 
 
 def retry_lifecycle(task_id, task_db, delete_task_secret, kubernetes_error, logger):
+    validate_task_id(task_id)
     db = task_db()
     try:
         db.execute("BEGIN IMMEDIATE")
