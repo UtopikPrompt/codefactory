@@ -140,7 +140,7 @@ def test_ci_workflow_matrix_partition_and_dependencies(tmp_path, service):
     expected_requirements = ["pytest", "PyYAML>=6,<7"] if service == "shared" else ["-r requirements.txt"]
     if service == "management":
         expected_requirements.append("-r ../gateway/requirements.txt")
-    if service == "gateway":
+    if service in ("gateway", "worker"):
         expected_requirements.append("-r ../supervisor/requirements-test.txt")
     if service != "shared":
         expected_requirements.append("pytest")
@@ -260,8 +260,8 @@ def test_ci_workflow_helm_configuration(tmp_path):
          "--values", "helm/orchestrator/example.values.yaml", "--set", "management.enabled=true"],
     ]
     assert environment["CHART_EXPECTED_IMAGES"].splitlines() == [
-        f"ghcr.io/utopikprompt/codefactory-{service}:latest"
-        for service in ("gateway", "management", "supervisor", "worker")
+        f"registry.example.invalid/codefactory-{service}@sha256:{digit * 64}"
+        for service, digit in (("gateway", "3"), ("management", "4"), ("supervisor", "1"), ("worker", "2"))
     ]
     environment["RENDERED_IMAGES"] = ""
     result = subprocess.run(
@@ -379,7 +379,7 @@ def test_management_image_digest_changes_pod_template():
 
     def rendered_management_image(digest):
         result = subprocess.run(
-            [*base, "--set", f"management.imageDigest={digest}"],
+            [*base, "--set", "management.image=registry.example.invalid/codefactory-management@" + digest],
             check=True, capture_output=True, text=True,
         )
         resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
@@ -392,8 +392,24 @@ def test_management_image_digest_changes_pod_template():
     second_digest = "sha256:" + "b" * 64
     first_image = rendered_management_image(first_digest)
     assert first_image == rendered_management_image(first_digest)
-    assert first_image == f"ghcr.io/utopikprompt/codefactory-management:latest@{first_digest}"
+    assert first_image == f"registry.example.invalid/codefactory-management@{first_digest}"
     assert first_image != rendered_management_image(second_digest)
+
+
+@pytest.mark.parametrize("component", ["gateway", "management", "supervisor", "worker"])
+@pytest.mark.parametrize("mutable", [
+    "ghcr.io/example/codefactory:latest",
+    "ghcr.io/example/codefactory:dev",
+    "ghcr.io/example/codefactory",
+])
+def test_chart_rejects_mutable_image_references(component, mutable):
+    result = subprocess.run(
+        ["helm", "template", "orchestrator", str(CHART), "--namespace", "orchestrator",
+         "--set", f"{component}.image={mutable}"],
+        check=False, capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+    assert "pattern" in result.stderr or "digest-only" in result.stderr
 
 
 def test_empty_github_auth_renders_and_invalid_values_fail(tmp_path):
@@ -725,7 +741,9 @@ def test_pod_owning_orchestrator_resources_use_release_prefix_and_valid_selector
     assert job_spec["suspend"] is True
     assert job_spec["activeDeadlineSeconds"] == 900
     assert job_spec["ttlSecondsAfterFinished"] == 900
-    assert job_spec["template"]["spec"]["containers"][0]["image"] == "ghcr.io/utopikprompt/codefactory-worker:latest"
+    assert job_spec["template"]["spec"]["containers"][0]["image"] == (
+        "registry.example.invalid/codefactory-worker@sha256:" + "2" * 64
+    )
     worker_env = {entry["name"]: entry.get("value")
                   for entry in job_spec["template"]["spec"]["containers"][0]["env"]}
     assert worker_env["CODER_MODEL"] == "chart-coder-model"

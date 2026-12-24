@@ -1,2 +1,3 @@
 -r requirements.txt
+-r ../supervisor/requirements-test.txt
 pytest

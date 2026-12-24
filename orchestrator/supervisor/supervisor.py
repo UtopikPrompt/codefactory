@@ -19,7 +19,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import candidate_workflow as _candidate_workflow
 import httpx
-import task_graph as _task_graph
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
@@ -205,64 +204,6 @@ AGENT_TASK_ATTEMPT_DURATION = Histogram(
     ["role"],
 )
 # --------------------------------------------------------------------------- #
-
-TaskState = _task_graph.TaskState
-
-def build_evaluation_prompt(issue_title: str, worker_id: str, patch: str) -> str:
-    return _task_graph.build_evaluation_prompt(issue_title, worker_id, patch)
-
-
-def make_eval_result(worker_id: str, score: float, review: str, output: dict) -> dict:
-    return _task_graph.make_eval_result(worker_id, score, review, output)
-
-
-def make_worker_output(task_id: str, worker_id: int, status: str, extra: dict, timestamp: str) -> dict:
-    return _task_graph.make_worker_output(task_id, worker_id, status, extra, timestamp)
-
-
-def passes_acceptance(state: TaskState) -> bool:
-    return _task_graph.passes_acceptance(state, sys.modules[__name__])
-
-
-def create_supervisor_graph():
-    return _task_graph.create_supervisor_graph(sys.modules[__name__])
-
-
-def node_plan(state: TaskState) -> TaskState:
-    return _task_graph.node_plan(state, sys.modules[__name__])
-
-
-def role_assignment(worker_count: int) -> list[str]:
-    return _task_graph.role_assignment(worker_count)
-
-
-def build_role_payload(role: str, worker_id: int, issue_title: str) -> dict:
-    return _task_graph.build_role_payload(role, worker_id, issue_title)
-
-
-async def node_execute_workers(state: TaskState) -> TaskState:
-    return await _task_graph.node_execute_workers(state, sys.modules[__name__])
-
-
-def mock_worker_executor(state: TaskState, worker_count: int, roles: list[str] | None = None) -> dict:
-    return _task_graph.mock_worker_executor(state, worker_count, roles, sys.modules[__name__])
-
-
-async def node_evaluate(state: TaskState) -> TaskState:
-    return await _task_graph.node_evaluate(state, sys.modules[__name__])
-
-
-def node_pick_best(state: TaskState) -> TaskState:
-    return _task_graph.node_pick_best(state, sys.modules[__name__])
-
-
-def should_retry(state: TaskState) -> str:
-    return _task_graph.should_retry(state, sys.modules[__name__])
-
-
-def node_gate(state: TaskState) -> TaskState:
-    return _task_graph.node_gate(state, sys.modules[__name__])
-
 
 class SupervisorLoop(_SupervisorRuntime):
     def __init__(self):

@@ -6,6 +6,7 @@ import copy
 import io
 import json
 import os
+import re
 import runpy
 import shutil
 import sqlite3
@@ -492,7 +493,8 @@ def test_app_chart_lint_render_and_schema(helm_values):
               "installation_id": "789", "bindings": [{"workflow_ref": "org/repo/.github/workflows/drain.yaml@refs/heads/main",
               "ref": "refs/heads/main", "sub": "repo:org/repo:ref:refs/heads/main", "event_name": "issues"}]}]},
               "management": {"enabled": True, "publicOrigin": "https://management.test",
-                             "image": "management:test", "admin": {"username": "admin"}}}
+                             "image": "registry.example.invalid/management@sha256:" + "a" * 64,
+                             "admin": {"username": "admin"}}}
     for mode_values in (helm_values, values):
         lint = subprocess.run(["helm", "lint", str(chart), "--strict", "--values", "-"],
                               input=yaml.safe_dump(mode_values), capture_output=True, text=True, check=False)
@@ -543,7 +545,7 @@ def test_drain_workflow_uses_runner_oidc_without_pat(monkeypatch, tmp_path, caps
         requests.append(request)
         response = Mock(status=200 if len(requests) == 1 else 202)
         response.read.return_value = json.dumps({"value": "identity-test-only"} if len(requests) == 1 else
-                                                {"task_id": "issue-" + "a" * 32, "status": "queued"}).encode()
+                                                {"task_id": "a" * 32, "status": "queued"}).encode()
         context = Mock()
         context.__enter__ = Mock(return_value=response)
         context.__exit__ = Mock(return_value=False)
@@ -771,8 +773,9 @@ def test_secret_creation_lost_response_retains_unverified_secret(task_gateway, m
     assert request("GET", server._secret_path("task-credential-" + body["task_id"]))["immutable"] is True
 
 
-def test_stale_secret_is_neither_adopted_nor_deleted(task_gateway):
-    task_id = "issue-" + server.hashlib.sha256(b"org/repo#2").hexdigest()[:32]
+def test_stale_secret_is_neither_adopted_nor_deleted(task_gateway, monkeypatch):
+    task_id = "a" * 32
+    monkeypatch.setattr(server.uuid, "uuid4", lambda: Mock(hex=task_id))
     server._create_task_secret(task_id, "org/repo", "previous-callback")
     assert task_request("POST", "/api/v1/tasks/spawn", issue_payload())[0] == 503
     task_gateway[0].assert_not_called()
@@ -1251,7 +1254,7 @@ def test_drain_workflow_credential_headers_and_https(monkeypatch, tmp_path, caps
                        "GITHUB_REPOSITORY": "org/repo"}.items():
         monkeypatch.setenv(key, value)
     response = Mock(status=202)
-    response.read.return_value = json.dumps({"task_id": "issue-" + "a" * 32, "status": "running"}).encode()
+    response.read.return_value = json.dumps({"task_id": "a" * 32, "status": "running"}).encode()
     context = Mock()
     context.__enter__ = Mock(return_value=response)
     context.__exit__ = Mock(return_value=False)
@@ -1356,7 +1359,7 @@ def test_drain_workflow_identity_failures_are_safe_and_do_not_submit(
     pytest.param(400, b'{"error":"invalid-task-or-result"}',
                  ": invalid-task-or-result", id="bad-request-invalid-payload"),
     pytest.param(400, b'{"error":"gateway-test-only repo-test-only"}', "", id="bad-request-secret"),
-    pytest.param(400, b'{"error":[],"task_id":"issue-' + b'a' * 32 + b'"}', "", id="bad-request-invalid-fields"),
+    pytest.param(400, b'{"error":[],"task_id":"' + b'a' * 32 + b'"}', "", id="bad-request-invalid-fields"),
     pytest.param(400, b'{"status":"failed","replayed":true}', "", id="bad-request-not-conflict"),
     pytest.param(400, b'not json gateway-test-only', "", id="bad-request-invalid-json"),
     pytest.param(400, b'x' * 1048577, "", id="bad-request-oversized-body"),
@@ -1369,7 +1372,7 @@ def test_drain_workflow_identity_failures_are_safe_and_do_not_submit(
                                          "repository-read-access-unverified", "repository-issue-mismatch",
                                          "repository-credential-denied", "repository-validation-unavailable")],
     pytest.param(403, b'{"error":"gateway-test-only repo-test-only"}', "", id="forbidden"),
-    pytest.param(403, b'{"error":[],"task_id":"issue-' + b'a' * 32 + b'"}', "", id="forbidden-invalid-fields"),
+    pytest.param(403, b'{"error":[],"task_id":"' + b'a' * 32 + b'"}', "", id="forbidden-invalid-fields"),
     pytest.param(403, b'{"error":"retry-already-created"}', "", id="forbidden-not-conflict"),
     pytest.param(403, b'[]', "", id="forbidden-non-object"),
     pytest.param(403, b'not json gateway-test-only', "", id="forbidden-invalid-json"),
@@ -1377,8 +1380,8 @@ def test_drain_workflow_identity_failures_are_safe_and_do_not_submit(
     pytest.param(404, b'{"error":"gateway-test-only repo-test-only"}', "", id="not-found"),
     pytest.param(503, b'{"error":"gateway-test-only repo-test-only"}', "", id="unavailable"),
     pytest.param(409, b'{"error":"gateway-test-only repo-test-only"}', "", id="conflict-secret"),
-    pytest.param(409, b'{"error":"retry-already-created","task_id":"issue-' + b'a' * 32 + b'"}',
-                 ": retry-already-created task_id=issue-" + "a" * 32, id="conflict-already-created"),
+    pytest.param(409, b'{"error":"retry-already-created","task_id":"' + b'a' * 32 + b'"}',
+                 ": retry-already-created task_id=" + "a" * 32, id="conflict-already-created"),
     pytest.param(409, b'{"error":"retry-requires-failed-task"}', ": retry-requires-failed-task",
                  id="conflict-requires-failed-task"),
     pytest.param(409, b'{"error":"retry-requires-lifecycle-sync"}', ": retry-requires-lifecycle-sync",
@@ -1420,7 +1423,7 @@ def test_drain_workflow_http_errors_report_only_safe_details(monkeypatch, tmp_pa
     assert body.tell() == (min(len(response_body), 1048577) if status in (400, 403, 409) else 0)
 
 
-@pytest.mark.parametrize("task_id,valid", [("issue-" + "a" * 32, True), ("../../another/path", False), ("", False)])
+@pytest.mark.parametrize("task_id,valid", [("a" * 32, True), ("../../another/path", False), ("", False)])
 def test_drain_manual_retry_uses_stable_run_key(monkeypatch, tmp_path, task_id, valid, workflow_identity):
     root = Path(__file__).resolve().parents[2]
     workflow = yaml.safe_load((root / ".github/workflows/drain.yaml").read_text())
@@ -1435,7 +1438,7 @@ def test_drain_manual_retry_uses_stable_run_key(monkeypatch, tmp_path, task_id, 
     }.items():
         monkeypatch.setenv(key, value)
     response = Mock(status=202)
-    response.read.return_value = json.dumps({"task_id": "issue-" + "b" * 32, "status": "running"}).encode()
+    response.read.return_value = json.dumps({"task_id": "b" * 32, "status": "running"}).encode()
     context = Mock()
     context.__enter__ = Mock(return_value=response)
     context.__exit__ = Mock(return_value=False)
@@ -1672,7 +1675,7 @@ def test_durable_repo_scoped_tasks_and_report_retry(task_gateway):
     code, spawned = task_request("POST", "/api/v1/tasks/spawn", issue_payload())
     assert code == 202
     task_id = spawned["task_id"]
-    assert task_id.startswith("issue-")
+    assert re.fullmatch(r"[0-9a-f]{32}", task_id)
     assert task_request("GET", f"/api/v1/tasks/{task_id}")[1]["status"] == "queued"
     result = {"task_id": task_id, "repo": "org/repo", "issue_number": 2, "status": "completed",
               "patch": "real patch", "pr_url": "https://github.com/org/repo/pull/3"}
@@ -1682,8 +1685,9 @@ def test_durable_repo_scoped_tasks_and_report_retry(task_gateway):
     assert task_request("GET", path)[1]["result"] == result
     assert task_request("POST", path, result)[0] == 200
     github.assert_not_called()
-    assert task_request("GET", "/api/v1/tasks/2?repo=org%2Frepo")[1]["task_id"] == task_id
-    assert task_request("GET", "/api/v1/tasks/2")[0] == 404
+    code, alias = task_request("GET", "/api/v1/tasks/2?repo=org%2Frepo")
+    assert code == 400 and alias == {"error": "invalid-task-id"}
+    assert task_request("GET", "/api/v1/tasks/2")[0] == 400
     assert task_request("POST", "/api/v1/tasks/spawn", issue_payload())[1]["replayed"]
     assert create.call_count == 0
     assert task_request("POST", path, {**result, "status": "failed"})[0] == 409

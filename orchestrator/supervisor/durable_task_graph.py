@@ -13,6 +13,7 @@ from task_runtime import (
     requeue_failed_task,
     review_topics,
     safe_judge_review,
+    validate_task_id,
 )
 
 WORKFLOW_SCHEMA_VERSION = 1
@@ -36,6 +37,7 @@ class DurableTaskFailure(RuntimeError):
 def _guarded(stage, operation):
     async def run(state, config):
         try:
+            validate_task_id(state["task_id"])
             return await operation(state, config)
         except DurableTaskFailure:
             raise
@@ -58,6 +60,7 @@ class DurableTaskWorkflow:
 
     def _task(self, state, config):
         owner = self._owner(config)
+        validate_task_id(state["task_id"])
         task = self.db.execute("SELECT * FROM tasks WHERE task_id=?", (state["task_id"],)).fetchone()
         if (task is None or task["status"] != "running" or task["claim_owner"] != owner
                 or task["attempts"] != state["attempt"]):

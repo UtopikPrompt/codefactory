@@ -30,7 +30,7 @@ spec:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       containers:
         - name: management
-          image: {{ .Values.management.image | default "ghcr.io/utopikprompt/codefactory-management:latest" }}{{ with .Values.management.imageDigest }}@{{ . }}{{ end }}
+          image: {{ required "management.image must be a digest-only reference" .Values.management.image }}
           imagePullPolicy: {{ .Values.management.imagePullPolicy | default "IfNotPresent" }}
           securityContext:
             allowPrivilegeEscalation: false

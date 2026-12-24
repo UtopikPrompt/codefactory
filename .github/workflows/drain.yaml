@@ -67,7 +67,7 @@ jobs:
           if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
               retry_task_id = os.environ.get("RETRY_TASK_ID", "")
               retry_key = os.environ["GITHUB_RUN_ID"]
-              if not re.fullmatch(r"issue-[a-f0-9]{32}", retry_task_id) or not re.fullmatch(r"[0-9]+", retry_key):
+              if not re.fullmatch(r"[0-9a-f]{32}", retry_task_id) or not re.fullmatch(r"[0-9]+", retry_key):
                   raise SystemExit("A valid failed task ID and workflow run ID are required")
               url = parsed._replace(path="/api/v1/tasks/" + retry_task_id + "/retry").geturl()
               payload = {"retry_key": retry_key}
@@ -121,7 +121,7 @@ jobs:
                       raise ValueError("Invalid intake response")
                   result = json.loads(raw)
                   task_id = result.get("task_id", "")
-                  if not re.fullmatch(r"issue-[a-f0-9]{32}", task_id) or result.get("status") not in ("queued", "running", "completed"):
+                  if not re.fullmatch(r"[0-9a-f]{32}", task_id) or result.get("status") not in ("queued", "running", "completed"):
                       raise ValueError("Invalid task acknowledgement")
           except urllib.error.HTTPError as error:
               message = "Task intake failed: HTTP " + str(error.code)
@@ -145,7 +145,7 @@ jobs:
                     elif error.code == 409 and conflict.get("status") == "failed" and conflict.get("replayed") is True:
                       message += ": failed-task-replay"
                     conflict_task = conflict.get("task_id")
-                    if error.code == 409 and isinstance(conflict_task, str) and re.fullmatch(r"issue-[a-f0-9]{32}", conflict_task):
+                    if error.code == 409 and isinstance(conflict_task, str) and re.fullmatch(r"[0-9a-f]{32}", conflict_task):
                       message += " task_id=" + conflict_task
                 except (OSError, ValueError, TypeError):
                   pass

@@ -11,6 +11,8 @@ import urllib.parse
 import urllib.request
 from pathlib import PurePosixPath
 
+from task_runtime import validate_task_id
+
 DOCUMENTATION_ROOT_FILES = {"README.md", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md", "CODE_OF_CONDUCT.md"}
 
 
@@ -24,6 +26,7 @@ def is_documentation_path(path):
 
 class AppGitHub:
     def __init__(self, task, runtime, github_request, opener):
+        validate_task_id(task.get("task_id"))
         self.task, self.runtime = task, runtime or {}
         self.github_request, self.opener = github_request, opener
         self.token, self.expires_at = "", 0
@@ -298,6 +301,7 @@ def publish_candidate(task, candidate, runtime, github_request):
 
 
 def complete_via_gateway(task_id, status, runtime, details, urlopen):
+    validate_task_id(task_id)
     token = os.environ.get("SUPERVISOR_AUTH_TOKEN", "")
     if not token:
         raise RuntimeError("supervisor-gateway-credential-required")

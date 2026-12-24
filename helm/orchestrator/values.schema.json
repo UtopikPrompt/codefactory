@@ -264,11 +264,8 @@
                     }
                 },
                 "image": {
-                    "type": "string"
-                },
-                "imageDigest": {
                     "type": "string",
-                    "pattern": "^(sha256:[a-f0-9]{64})?$"
+                    "pattern": "^(?:[A-Za-z0-9.-]+(?::[0-9]+)?/)+[^:@/\\s]+@sha256:[a-f0-9]{64}$"
                 },
                 "imagePullPolicy": {
                     "enum": [
@@ -455,7 +452,14 @@
         },
         "supervisor": {
             "type": "object",
+            "required": [
+                "image"
+            ],
             "properties": {
+                "image": {
+                    "type": "string",
+                    "pattern": "^(?:[A-Za-z0-9.-]+(?::[0-9]+)?/)+[^:@/\\s]+@sha256:[a-f0-9]{64}$"
+                },
                 "auth": {
                     "not": {},
                     "description": "Set secretRefs.supervisorServiceToken to a pre-provisioned Secret."
@@ -627,7 +631,14 @@
         },
         "worker": {
             "type": "object",
+            "required": [
+                "image"
+            ],
             "properties": {
+                "image": {
+                    "type": "string",
+                    "pattern": "^(?:[A-Za-z0-9.-]+(?::[0-9]+)?/)+[^:@/\\s]+@sha256:[a-f0-9]{64}$"
+                },
                 "auth": {
                     "not": {},
                     "description": "Set secretRefs.coderApiKey when the endpoint requires authentication."
@@ -691,10 +702,15 @@
         "gateway": {
             "type": "object",
             "required": [
+                "image",
                 "taskJobTtlSecondsAfterFinished",
                 "transportMode"
             ],
             "properties": {
+                "image": {
+                    "type": "string",
+                    "pattern": "^(?:[A-Za-z0-9.-]+(?::[0-9]+)?/)+[^:@/\\s]+@sha256:[a-f0-9]{64}$"
+                },
                 "auth": {
                     "not": {},
                     "description": "Repository submission requires GitHub Actions OIDC or the management service credential."

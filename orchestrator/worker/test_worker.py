@@ -26,6 +26,8 @@ from worker import (
     render_patch,
 )
 
+TASK_ID = "1" * 32
+
 
 @pytest.fixture(autouse=True)
 def gateway_auth(monkeypatch):
@@ -38,7 +40,7 @@ def gateway_auth(monkeypatch):
 def test_app_repository_credentials_refresh_and_stay_read_only(monkeypatch):
     monkeypatch.setenv("TASK_REPOSITORY_AUTH", "github-app")
     monkeypatch.setenv("TASK_REPOSITORY", "org/repo")
-    monkeypatch.setenv("ASSIGNED_TASK_ID", "task-123")
+    monkeypatch.setenv("ASSIGNED_TASK_ID", "1" * 32)
     monkeypatch.setenv("ACCEPTOR_URL", "https://gateway.test")
     now = [1000]
     monkeypatch.setattr(worker.time, "time", lambda: now[0])
@@ -71,7 +73,7 @@ def test_app_repository_credentials_refresh_and_stay_read_only(monkeypatch):
 def test_app_broker_redirect_is_not_followed(monkeypatch):
     monkeypatch.setenv("TASK_REPOSITORY_AUTH", "github-app")
     monkeypatch.setenv("TASK_REPOSITORY", "org/repo")
-    monkeypatch.setenv("ASSIGNED_TASK_ID", "task-123")
+    monkeypatch.setenv("ASSIGNED_TASK_ID", "1" * 32)
     monkeypatch.setenv("ACCEPTOR_URL", "https://gateway.test")
     calls = []
 
@@ -404,7 +406,7 @@ def test_gateway_job_to_assigned_worker(monkeypatch, tmp_path, edit_key):
             edit_key: [{"path": "src/greeting.py", "content": "greeting = 'hello'\n"}],
         },
     }
-    task_id = "issue-" + "a" * 32
+    task_id = "a" * 32
     payload["task_id"] = task_id
     monkeypatch.setenv("TASK_CALLBACK_TOKEN", "callback-test-secret")
     monkeypatch.setenv("TASK_WORK_DIR", str(tmp_path))
@@ -424,16 +426,16 @@ def test_gateway_job_to_assigned_worker(monkeypatch, tmp_path, edit_key):
 
 
 @pytest.mark.parametrize(("task_id", "payload", "error"), [
-    ("2", "{", "invalid-assigned-task-json"),
-    ("2", "[]", "invalid-assigned-task-payload"),
-    ("2", "{}", "invalid-assigned-task-payload"),
-    ("2", '{"payload": []}', "invalid-assigned-task-payload"),
+    ("a" * 32, "{", "invalid-assigned-task-json"),
+    ("a" * 32, "[]", "invalid-assigned-task-payload"),
+    ("a" * 32, "{}", "invalid-assigned-task-payload"),
+    ("a" * 32, '{"payload": []}', "invalid-assigned-task-payload"),
     ("", '{"repo": "org/repo"}', "invalid-assigned-task-id"),
     ("unknown", '{"repo": "org/repo"}', "invalid-assigned-task-id"),
     ("../2", '{"repo": "org/repo"}', "invalid-assigned-task-id"),
-    ("2", '{"payload": {"issue_number": 3}}', "assigned-task-id-mismatch"),
+    ("a" * 32, '{"payload": {"issue_number": 3}}', "assigned-task-id-mismatch"),
     (None, '{"repo": "org/repo"}', "assigned-task-id-and-payload-required"),
-    ("2", None, "assigned-task-id-and-payload-required"),
+    ("a" * 32, None, "assigned-task-id-and-payload-required"),
 ])
 def test_malformed_assignment_fails_before_io(monkeypatch, task_id, payload, error):
     for name, value in (("ASSIGNED_TASK_ID", task_id), ("ASSIGNED_TASK_PAYLOAD", payload)):
@@ -457,18 +459,18 @@ def test_issue_identity_does_not_require_repository_allowlist(monkeypatch, legac
 
 def test_assigned_issue_reports_unsupported_discovery(monkeypatch, tmp_path):
     client = AsyncMock()
-    client.post.return_value = httpx.Response(200, json={"task_id": "2", "status": "candidate_failed"})
+    client.post.return_value = httpx.Response(200, json={"task_id": TASK_ID, "status": "candidate_failed"})
     monkeypatch.setenv("TASK_REPO_POLICIES", "{}")
     monkeypatch.setenv("TASK_WORK_DIR", str(tmp_path))
     monkeypatch.setattr(worker, "_implement_issue", AsyncMock(side_effect=worker.TaskFailure("automatic-validation-unsupported")))
     payload = {"payload": {"issue_number": 2, "repo": "org/repo", "issue_title": "Fix bug"}}
-    result = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, "2"))
-    assert result["task_id"] == "2"
+    result = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, TASK_ID))
+    assert result["task_id"] == TASK_ID
     assert result["status"] == "candidate_failed"
     assert result["error"] == "automatic-validation-unsupported"
     client.get.assert_not_awaited()
     client.post.assert_awaited_once_with(
-        "https://acceptor/api/v1/tasks/2", headers={"Content-Type": "application/json",
+        "https://acceptor/api/v1/tasks/" + TASK_ID, headers={"Content-Type": "application/json",
                        "X-Task-Token": "callback-test-secret"},
         json={**result, "attempt": 1}, follow_redirects=False,
     )
@@ -481,11 +483,11 @@ def test_assigned_issue_reports_unsupported_discovery(monkeypatch, tmp_path):
 def test_assigned_generic_failure_reports_only_safe_category(monkeypatch, tmp_path, caplog, failure, expected_code):
     monkeypatch.setenv("TASK_WORK_DIR", str(tmp_path))
     client = AsyncMock()
-    client.post.return_value = httpx.Response(200, json={"task_id": "2", "status": "candidate_failed"})
+    client.post.return_value = httpx.Response(200, json={"task_id": TASK_ID, "status": "candidate_failed"})
     monkeypatch.setattr(worker, "_implement_issue", AsyncMock(side_effect=failure))
     payload = {"repo": "org/repo", "issue_number": 2}
 
-    result = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, "2"))
+    result = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, TASK_ID))
 
     assert result["error"] == "task-execution-failed"
     assert result["failure_details"] == {"stage": "execution", "code": expected_code}
@@ -640,12 +642,12 @@ def test_no_op_filter_preserves_changes_and_safe_diagnostics(
     monkeypatch.setattr(worker, "_run_validation", validate)
     client = AsyncMock()
     client.post.return_value = httpx.Response(200, json={
-        "task_id": "task-3", "status": "candidate_failed" if all_noops or validation_failure else "candidate"})
+        "task_id": TASK_ID, "status": "candidate_failed" if all_noops or validation_failure else "candidate"})
     payload = {"repo": "org/repo", "issue_number": 3, "supervisor_plan": "private-plan"}
-    result = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, "task-3"))
+    result = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, TASK_ID))
     if all_noops:
         assert result == {
-            "task_id": "task-3", "repo": "org/repo", "issue_number": 3,
+            "task_id": TASK_ID, "repo": "org/repo", "issue_number": 3,
             "status": "candidate_failed", "error": "no-op-edit", "validation": {"status": "failed"},
             "edit_rejections": [
                 {"stage": "worker-edit-filter", "reason": "no-op-edit", "edit_index": index, "path": edit["path"]}
@@ -675,6 +677,7 @@ def test_no_op_filter_preserves_changes_and_safe_diagnostics(
         assert "src/app.py" not in result["patch"]
         assert applied == [[changed_edit]]
         validate.assert_awaited_once()
+        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "supervisor"))
         spec = importlib.util.spec_from_file_location(
             "candidate_integrity", Path(__file__).parents[1] / "supervisor/candidate_workflow.py")
         integrity = importlib.util.module_from_spec(spec)
@@ -697,7 +700,7 @@ def test_no_op_filter_preserves_changes_and_safe_diagnostics(
     assert len(records) == (2 if changed_position == "all-noop" else 1)
     diagnostic = json.loads(records[0].message.split(" ", 1)[1])
     assert diagnostic == {
-        "task_id": "task-3", "reason": "no-op-edit", "path": "src/app.py", "base_sha": "a" * 40,
+        "task_id": TASK_ID, "reason": "no-op-edit", "path": "src/app.py", "base_sha": "a" * 40,
         "edit_index": int(changed_position == "before"), "edit_count": len(edits),
         "original_bytes": len(original.encode()), "replacement_bytes": len(replacement.encode()),
         "exact_unchanged": replacement == original, "strip_unchanged": True,
@@ -764,7 +767,7 @@ def test_entire_batch_validated_before_noop_filter_or_writes(monkeypatch, tmp_pa
     monkeypatch.setattr(worker, "_run_validation", validate)
     with pytest.raises(ValueError, match=reason):
         asyncio.run(worker._implement_issue(None, {"repo": "org/repo", "issue_number": 3},
-                                            "task", str(tmp_path)))
+                                            TASK_ID, str(tmp_path)))
     apply.assert_not_called()
     validate.assert_not_awaited()
     assert (tmp_path / "src/changed.py").read_text() == "before\n"
@@ -917,7 +920,8 @@ def test_report_does_not_forward_credentials_on_redirect(monkeypatch):
     async def report():
         async with httpx.AsyncClient(transport=httpx.MockTransport(transport), follow_redirects=True) as client:
             await worker._report_result(client, {"X-Task-Token": "callback-test-secret"},
-                                        "https://acceptor", "task", {"task_id": "task", "status": "failed"})
+                                        "https://acceptor", TASK_ID,
+                                        {"task_id": TASK_ID, "status": "failed"})
     with pytest.raises(worker.TaskFailure, match="result-report-failed"):
         asyncio.run(report())
     assert len(calls) == 3 and {request.url.host for request in calls} == {"acceptor"}
@@ -961,8 +965,8 @@ def test_result_delivery_failure_is_not_success(monkeypatch, tmp_path):
     monkeypatch.delenv("CODER_API_KEY", raising=False)
     client = AsyncMock()
     client.post.return_value = httpx.Response(202, json={"status": "accepted"})
-    payload = {"task_id": "2", "files": [{"path": "a.py", "content": "x=1"}]}
-    final = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, "2"))
+    payload = {"task_id": TASK_ID, "files": [{"path": "a.py", "content": "x=1"}]}
+    final = asyncio.run(worker._run_worker(client, "https://acceptor", "worker", payload, TASK_ID))
     assert final["error"] == "result-report-failed" and final["report_failed"]
     assert client.post.await_count == 3
 

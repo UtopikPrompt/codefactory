@@ -18,7 +18,7 @@ from fastapi.security import HTTPBasic
 TASK_FIELDS = ("task_id", "repo", "issue_number", "status", "lifecycle", "credential_cleanup",
                "role", "retry_of", "retry_task_id", "attempts", "config_version", "config_hash")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-TASK_ID = re.compile(r"[A-Za-z0-9_.-]{1,63}")
+TASK_ID = re.compile(r"[0-9a-f]{32}")
 JOB_NAME = re.compile(r"[a-z0-9](?:[-a-z0-9.]{0,61}[a-z0-9])?")
 DIAGNOSTIC_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .,:;_()'/-]{0,499}")
 
@@ -234,6 +234,12 @@ def create_app(settings=None, transport=None, signing_keys=None, github_transpor
 
     def task_summary(task):
         summary = {field: task[field] for field in TASK_FIELDS if field in task}
+        for field in ("task_id", "retry_of", "retry_task_id"):
+            value = summary.get(field)
+            if value is not None and (
+                not isinstance(value, str) or not TASK_ID.fullmatch(value)
+            ):
+                raise HTTPException(502, "gateway-task-id-invalid")
         if "role" in summary and summary["role"] not in ("coder", "doc"):
             summary["role"] = None
         return summary
