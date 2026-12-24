@@ -677,6 +677,7 @@ def test_no_op_filter_preserves_changes_and_safe_diagnostics(
         assert "src/app.py" not in result["patch"]
         assert applied == [[changed_edit]]
         validate.assert_awaited_once()
+        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "supervisor"))
         spec = importlib.util.spec_from_file_location(
             "candidate_integrity", Path(__file__).parents[1] / "supervisor/candidate_workflow.py")
         integrity = importlib.util.module_from_spec(spec)
