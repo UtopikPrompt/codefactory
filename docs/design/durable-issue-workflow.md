@@ -1,211 +1,107 @@
-# Durable GitHub Issue Workflow
+# Durable Issue Workflow
 
-**Status:** Canonical intended issue-execution workflow; implementation incomplete.
+**Status:** Current GitHub issue intake is implemented; the provider-neutral
+bidirectional event adapter described below is a target and is not implemented.
 
-This document is the source of truth for the intended CodeFactory GitHub-issue
-execution workflow. It records adopted target behavior separately from verified
-implementation and known gaps. It does not claim that target behavior is already
-implemented.
+This document distinguishes source-verified behavior from the target event
+architecture. It does not claim live runtime acceptance. The implementation
+update plan and open decisions are in
+[durable-issue-workflow-plan.md](durable-issue-workflow-plan.md).
 
-## Ownership Boundaries
+## Current Implemented GitHub Workflow
 
-- **CodeFactory** owns application behavior: issue intake, supervisor planning,
-  workers, execution state, validation/judgment, integration, and PR workflow.
-  See the [CodeFactory README](../../README.md).
-- **infra-codefactory** owns environment configuration, package selection, and
-  rollout/deployment operations. See [organization rollouts](../../../infra-codefactory/docs/organization-rollouts.md).
-- **inference-platform** owns the model-serving chart/runtime. See the
-  [inference GPU and runtime contract](../../../inference-platform/docs/inference-gpu-contract.md).
-- **local-llm-benchmark** is a pilot workload, not a CodeFactory runtime
-  dependency absent concrete coupling through a required runtime interface.
+The current path is **GitHub Actions OIDC issue intake → task database →
+resident LangGraph execution → GitHub branch/PR and configured reviewer
+request**:
 
-## Verified Current State And Gaps
+1. [The drain workflow](../../.github/workflows/drain.yaml) runs for issue
+   `opened`, `reopened`, and `assigned` events and excludes pull requests. It
+   skips issue intake only when an issue has a label whose name is exactly
+   lowercase `done`. It obtains a GitHub Actions OIDC identity and submits
+   issue/repository identity to the task API; this is not a provider-neutral
+   event interface.
+2. Gateway validation reads the issue from GitHub and assigns role `doc` when
+   a label is `Documentation` (case-insensitive), otherwise `coder`. Callers
+   cannot choose the role. This label-derived role is distinct from the exact
+   `done` intake skip.
+3. The gateway records task identity, status, results, and operational events
+   in its task database. The resident supervisor claims tasks and runs the
+   durable LangGraph workflow. The graph/checkpoint supports execution resume;
+   task records remain authoritative for lifecycle and results.
+4. Successful code work is published to a deterministic branch and pull
+   request, and reviewers are requested according to configured reviewer
+   policy. CodeFactory does not merge the pull request.
+5. Terminal `lifecycle: synced` means the current gateway credential-cleanup
+   operation completed. It does **not** mean GitHub labels or comments were
+   synchronized. The `Documentation` and `done` labels currently have only
+   the intake/role meanings above; there is no PR-comment or review-event
+   callback into the workflow.
 
-- CodeFactory has a durable SQLite-backed task path and an issue-only bounded
-  pipeline for an assigned worker, authenticated GitHub snapshot, structured
-  coder edits, scoped validation, judge review, branch/PR publication, and
-  durable terminal result. See [new-repository setup](../operations/new-repo-setup.md).
-- The resident claimed-task path now invokes a staged LangGraph workflow with an
-  async SQLite checkpointer. It is the sole supervisor graph and preserves the
-  verified candidate, real worker-job dispatch, judge, scoped worker, and
-  human-gated PR operations. There is no mock-mode graph or wrapper runtime.
-  Focused local tests cover
-  manual API intake, checkpoint recovery, DB precedence, task/thread identity,
-  PR replay, and the no-merge gate. A live issue-to-PR runtime run has not been
-  performed. See the [Phase 1 implementation evidence](durable-issue-workflow-plan.md).
-- GitHub Project changes are not currently consumed by CodeFactory. Current
-  Project statuses are `Todo`, `In Progress`, and `Done`; `Ready` is not
-  configured. Project-driven enqueue, human-created sub-issue coordination,
-  multi-step DAG execution, per-step checkpoints/retries, one-PR-per-sub-issue
-  integration, and parent progress rollup are target behavior, not current
-  implementation.
-- Tests and setup documentation describe local/mock verification, not a proven
-  live GitHub issue-to-PR execution. See [new-repository setup](../operations/new-repo-setup.md).
+Relevant current-source references: [drain workflow](../../.github/workflows/drain.yaml),
+[role validation](../../orchestrator/gateway/security.py),
+[task lifecycle](../../orchestrator/gateway/task_store.py),
+[task API](../../orchestrator/gateway/task_api.py), and
+[PR publication](../../orchestrator/supervisor/candidate_workflow.py). Setup
+and deployment constraints are in [new-repository setup](../operations/new-repo-setup.md).
 
-The [thinktank plan](thinktank-plan.md) documents approved architecture intent,
-not evidence that the durable LangGraph workflow has been built. The
-[keep-vs-defer note](keep-vs-defer-architecture.md) provides the bounded
-supervisor/worker/judge and human PR-gate context.
+## Target Provider-Neutral Bidirectional Event Flow
 
-## Adopted Target Workflow
+The target separates the source of events from the system that hosts code:
 
-### Planning And Intake
+- **EventProvider** is responsible for delivering inbound issue/events and
+  forwarding CodeHost-originated PR-comment/review events back to CodeFactory.
+  A provider adapter verifies and normalizes provider-specific input into a
+  canonical event contract.
+- **CodeHost** is responsible for repository operations such as branch and PR
+  creation. It may be the same product as EventProvider (for example, GitHub),
+  but these are separate roles and must not be assumed to share an interface,
+  identity, credential, or lifecycle.
+- The task database remains the durable execution record, and LangGraph
+  performs CodeFactory code work. Results and later provider events enter the
+  workflow through the adapter rather than provider-specific workflow logic.
 
-GitHub Project is the human planning, visibility, and control surface. The
-CodeFactory database remains authoritative for execution state after successful
-intake. A parent issue groups related work; humans create its sub-issues as work
-packages. Each sub-issue may receive a multi-agent plan. Labels provide context
-only and must never select or authorize agents.
+The target sequence is: **EventProvider issue/event → provider adapter
+(verification and normalization) → task database → LangGraph code work →
+CodeHost branch/PR → PR-comment/review event → provider adapter →
+workflow**.
 
-Configure a `Ready` Project status for the human handoff. The intended intake
-sequence is: a human marks a sub-issue `Ready`, then a Project integration
-webhook or reconciliation process idempotently enqueues that sub-issue in
-CodeFactory. Project state is an intake signal, not runtime authority after
-successful enqueue. CodeFactory's database tracks execution from that point.
+Inbound intake and outbound PR-comment/review callbacks through a
+provider-neutral adapter are **not implemented**. The current GitHub Actions
+OIDC workflow remains the implemented intake path; the target does not silently
+replace it. Additional providers are a future extension. The eventual target
+must not retain legacy/compatibility paths or mock-mode implementations, but
+that is a target constraint, not a claim about current code.
 
-`In Progress` is a human-visible status/projection of active execution, not a
-second execution-state authority. The responsible component, update mechanism,
-and behavior when the projection is stale remain open design details. A human
-marks the sub-issue `Done` after merging its PR; CodeFactory does not infer that
-human decision from PR creation. Parent progress rolls up from its sub-issues,
-with the exact rollup contract still to be defined.
+## Explicitly Open Decisions
 
-### Execution And Completion
+No choices are made here for the following items; they are required before
+implementing the provider-neutral adapter or retiring the current intake:
 
-For each enqueued sub-issue, the supervisor plans specialized DAG steps and
-assigns only allowed agents. Execute ready steps in isolated workspaces. Validate
-each step's result and have the judge assess its candidate against that step's
-acceptance criteria. For retry accounting, one object is one planned DAG-step
-work item within one sub-issue. Count judge rejections for that object only, not
-total issue-loop iterations. The fixed limit is 8 judge rejections per object;
-after the eighth rejection, stop automatic retries for that object and surface
-the exhausted budget. This is not an 8-iteration cap across the entire issue,
-and exhaustion does not imply automatic replanning. Acceptance records a durable
-checkpoint and unlocks dependent DAG steps. Labels are context for planning and
-must not bypass the allowed-agent policy.
+- Which inbound and outbound event types are allowlisted, and how event
+  filtering relates to issue labels.
+- Authentication, signature verification, credential scope, rotation, and
+  separation of EventProvider and CodeHost credentials.
+- Canonical event envelope, provider-specific identity mapping, and stable
+  task/thread/PR identity.
+- Deduplication, replay, ordering, retry, failure acknowledgment, and any
+  reconciliation behavior.
+- Provider-to-CodeHost mapping, including whether one EventProvider may map to
+  multiple CodeHosts or vice versa.
+- Which comments/reviews are actionable, who may issue them, what authority
+  they grant, and whether/when merge actions are permitted. Current behavior
+  does not merge PRs.
+- PR identity and uniqueness rules across retries, provider events, and
+  CodeHost operations.
+- Safe retirement of GitHub Actions issue intake, including the cutover and
+  prevention of duplicate or missed tasks.
+- Label policy for role selection, filtering, and lifecycle semantics. Current
+  behavior is limited to the `Documentation` role and exact lowercase `done`
+  intake skip described above.
 
-When every DAG step is accepted, run an explicit integration step and final
-review across the combined work. Open **one PR per sub-issue**, never one PR per
-agent step. A human reviews and merges that PR, then marks the sub-issue `Done`
-in the Project. Parent progress is updated from sub-issue completion.
+The previous GitHub Project `Ready` intake, Project reconciliation, `In
+Progress` projection, and parent rollup proposal is out of this target scope.
+It is not implemented or part of the provider-neutral event flow; pursue it
+only if separately requested.
 
-```mermaid
-flowchart TD
-    Parent[Parent issue in GitHub Project] --> Human[Humans create sub-issues]
-    Human --> Ready[Human marks sub-issue Ready]
-    Ready --> Intake[Project webhook or reconciliation]
-    Intake -->|idempotent enqueue| DB[(CodeFactory DB: authoritative execution state)]
-    DB --> Plan[Supervisor plans specialized DAG steps and allowed agents]
-    Plan --> Step[Execute ready step in isolated workspace]
-    Step --> Check[Validate step and judge candidate]
-    Check -->|judge rejection; fewer than 8 for this work item| Step
-    Check -->|eighth judge rejection| Exhausted[Stop retries for this work item; surface exhausted budget]
-    Check -->|accept: persist checkpoint| Unlock[Unlock dependent steps]
-    Unlock -->|more ready steps| Step
-    Unlock -->|all steps accepted| Integrate[Explicit integration and final review]
-    Integrate --> PR[Open one PR for the sub-issue]
-    PR --> Merge[Human reviews and merges]
-    Merge --> Done[Human marks sub-issue Done]
-    Done --> Rollup[Roll up parent progress]
-    DB -.->|human-visible projection; update contract open| Progress[Project In Progress]
-```
-
-### Status Semantics
-
-| Surface/status | Current state | Intended meaning |
-| --- | --- | --- |
-| `Todo` | Configured in the Project. | Human-planned work not yet handed to CodeFactory. |
-| `Ready` | Not configured; Project changes are not consumed by CodeFactory. | Human handoff signal that makes a sub-issue eligible for idempotent enqueue. |
-| `In Progress` | Configured; no Project-to-CodeFactory status integration. | Human-visible projection of active execution. Who updates it, when, and how stale projections are repaired remain open. |
-| `Done` | Configured; no Project-to-CodeFactory status integration. | Human decision after PR merge. It is not set by enqueue, step completion, or PR creation. |
-| CodeFactory DB state | Authoritative for the existing task lifecycle. | Authoritative execution record after intake, including task identity, lifecycle, results, and operational events. |
-| LangGraph checkpoint | `AsyncSqliteSaver` checkpoints the current durable graph. | Resumability data coordinated with the DB; never a competing authority for task status or business results. |
-
-## LangGraph Durability Contract
-
-Use LangGraph for the durable issue execution workflow. The CodeFactory database
-continues to own execution identity, lifecycle/status, business results, and
-operational events. Graph checkpoints store execution/resumption data and must be
-coordinated with DB writes; they do not replace the DB as authority.
-
-The implementation must explicitly design and test:
-
-- Consistency between database transactions and checkpoint writes, including
-  partial failures and which state is authoritative during recovery.
-- Idempotency for Project intake/reconciliation, task and graph creation, step
-  dispatch/completion, checkpoint effects, integration, and PR publication.
-- Crash, replay, and recovery behavior around DB writes, checkpoint writes,
-  worker operations, and GitHub API side effects.
-- Task identity versus graph/thread identity, including uniqueness, stable
-  mapping, retention, and checkpoint/schema migration.
-- Retry ownership so a rejected candidate retries only its DAG-step work item,
-  without duplicating accepted work or unlocking dependents prematurely; count
-  up to 8 judge rejections per object and surface exhaustion without automatic
-  replanning.
-
-### Phase 1 Decisions And Evidence
-
-- The supervisor uses `langgraph-checkpoint-sqlite>=3.1,<4.0` with
-  `AsyncSqliteSaver`. Checkpoints live beside the task DB on the shared persistent
-  volume as `/data/tasks/checkpoints-v<schema>-attempt-<n>.sqlite3`; the optional
-  `TASK_CHECKPOINT_DB_DIR` selects another durable directory. Checkpoint files are
-  separate from `tasks.sqlite3`.
-- There is no automatic checkpoint pruning. Files remain for the lifetime of
-  their task records unless an operator explicitly applies a retention policy.
-  Schema version and attempt are part of the filename, so a new version/attempt
-  starts with a fresh cursor without overwriting prior checkpoint history.
-- The DB `task_id` is the graph `thread_id`. Checkpoint state contains only task
-  ID, attempt, schema version, and graph routing flags; plans, candidate/result,
-  judge outcomes, PR identity, status, and event history remain DB-authoritative.
-- Every graph stage rereads the task row and requires the current running claim
-  owner and attempt before proceeding. DB writes precede checkpoint progression.
-  On lease recovery in the same attempt, the same thread and checkpoint file are
-  resumed; after a new attempt, the DB row selects a new attempt-scoped file.
-- Worker dispatch reuses its deterministic task/attempt Job and DB job/result.
-  Judge acceptance is recorded before publication. Publication records intent,
-  commits the PR URL with its completion event, reuses an existing task branch
-  and open PR, and rereads after GitHub rejects a concurrent duplicate create.
-  Terminal gateway writes are claim/attempt fenced and require the DB-recorded PR
-  URL. CodeFactory never merges.
-- Tests exercise manual POST intake through the graph, lease recovery after an
-  interrupted completion, checkpoint-write failure after DB writes, selected
-  SQLite path/retention behavior, PR replay/race handling, and no merge requests.
-  A live manual issue run is not claimed: no designated issue/repository and
-  live GitHub App/cluster run authorization were supplied.
-
-## Implementation Sequence
-
-1. **Prove the manual path.** Manually enqueue one issue and demonstrate
-   end-to-end LangGraph execution, durable recovery after interruption, a
-   validated result, and exactly one PR while human merge remains required.
-   Keep Project webhook/reconciliation out of this stage.
-2. **Complete execution semantics.** Implement the step DAG, isolated
-   workspaces, allowed-agent policy, step validation/judgment, step-local bounded
-  retries (up to 8 judge rejections per planned DAG-step work item, with
-  exhaustion surfaced and automatic retries stopped), durable checkpoints,
-  explicit integration/final review, and one PR per sub-issue. Preserve the
-  human merge and `Done` gates.
-3. **Add Project intake only after the manual workflow is stable.** Configure
-   `Ready`, then add webhook intake and reconciliation with idempotent enqueue,
-   authentication, event deduplication, and safe replay.
-4. **Add visibility contracts.** Define and implement `In Progress` projection
-   ownership/update behavior and parent progress rollup, including stale-state
-   repair and human `Done` semantics.
-
-## Open Design Details
-
-- Define the future DAG step/workspace contracts, acceptance policy, allowed
-  agents, and final integration/review boundaries.
-- Define idempotency keys and side-effect guards for intake, DAG steps,
-  integration, branches, and PR publication.
-- Define allowed-agent policy, acceptance criteria, and the boundary between
-  step validation and final review. The per-object limit is fixed at 8 judge
-  rejections.
-- Define who/how updates the `In Progress` projection and how stale Project
-  status is reconciled without overriding DB execution state.
-- Define parent/sub-issue identity and the parent progress rollup contract.
-- Before Project intake, define webhook authentication, event deduplication,
-  reconciliation cadence/authority, and GitHub-versus-DB disagreement handling.
-
-This document specifies intended behavior only. Updating it makes no code,
-GitHub issue/Project, deployment, or rollout changes.
+This document records workflow scope only. Editing it does not change source,
+GitHub configuration, deployment, or runtime behavior.

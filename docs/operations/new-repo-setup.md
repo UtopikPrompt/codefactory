@@ -6,11 +6,21 @@ Follow [credential separation and migration](credential-separation.md) before ro
 
 ## Issue Execution Contract
 
-The local implementation now supports issue metadata -> assigned worker -> authenticated
-GitHub snapshot -> structured coder edits -> scoped validation -> async judge -> branch
-and linked PR -> durable terminal result -> GitHub labels/comment. This is a bounded
-pipeline, not a general autonomous shell agent. Local tests mock GitHub, models, and
-validation commands; no live issue-to-PR execution is established by those tests.
+The implemented path is GitHub Actions issue intake using OIDC -> durable task
+database -> resident LangGraph workflow -> GitHub branch/PR and configured reviewer
+request. This is a bounded pipeline, not a general autonomous shell agent. The
+workflow handles issue `opened`, `reopened`, and `assigned` events, excluding pull
+requests; it skips intake only when the issue has a label named exactly `done`.
+Gateway validation assigns role `doc` when the issue has a `Documentation` label
+(case-insensitive), otherwise `coder`; callers cannot select the role. These are
+the current label semantics, not label synchronization.
+
+The current terminal `lifecycle: synced` status means credential cleanup completed.
+It does not mean GitHub labels or comments were synchronized. The current path has
+no provider-neutral event adapter and does not process PR-comment or review-event
+callbacks. The proposed bidirectional EventProvider/CodeHost flow, including its
+open decisions, is documented in [Durable Issue Workflow](../design/durable-issue-workflow.md).
+This source documentation does not establish a live issue-to-PR runtime run.
 
 ### Required Configuration
 
@@ -70,7 +80,9 @@ renews read-only installation tokens through its callback credential.
 `credentials.models.openaiApiKey` remains separate. Never include credentials in
 URLs, policy, issue text, or repository context.
 Use repository-scoped GitHub permissions for contents, pull requests, and issues.
-Provision repository labels `queued`, `done`, and `failed` before use.
+The `Documentation` label selects the `doc` role; other issues use `coder`.
+The Actions intake skips only the exact lowercase `done` label. No `queued`,
+`done`, or `failed` label synchronization is implemented.
 
 New gateway/supervisor/worker/management images must be built and selected explicitly before deploying this
 implementation. Existing image pins are intentionally unchanged. The worker image
@@ -114,28 +126,26 @@ callback header. Reports return 200 only after persistence. The
 worker retries delivery three times and exits unsuccessfully if persistence is not
 acknowledged; an old generic 202 response is not treated as success.
 
-SQLite uses `TASK_DB_PATH` (default `/data/tasks/tasks.sqlite3`), WAL, and transactional
-claims. Helm mounts a ReadWriteOnce PVC and uses one gateway replica with Recreate;
-use local/block-backed storage with SQLite-compatible locking, not an unsuitable shared
-network filesystem. Back up the database and its WAL consistently. Terminal results
-are immutable: identical repeated reports are accepted, conflicting reports return 409.
+SQLite uses `TASK_DB_PATH` (default `/data/tasks/tasks.sqlite3`), `journal_mode=DELETE`,
+and transactional claims. Helm mounts a ReadWriteOnce PVC and uses one gateway replica
+with Recreate; use local/block-backed storage with SQLite-compatible locking, not an
+unsuitable shared network filesystem. Follow the [safe SQLite backup procedure](multi-repository-migration-plan.md#secrets-state-and-cutover-procedure).
+Terminal results are immutable: identical repeated reports are accepted, conflicting
+reports return 409.
 Duplicate issue intake reuses the recorded task without launching another worker.
 A failed task replay returns 409; it does not silently start another attempt.
 This version does not provide automatic new attempts after an issue is reopened.
 Use the workflow's manual `retry_task_id` action for an intentional new attempt,
 as described in [task lifecycle](credential-separation.md#task-lifecycle).
 
-Results are saved **before** terminal GitHub updates. Successful sync removes `queued`
-and `failed`, adds `done`, and posts a task-marked comment with the PR link. Failure
-removes `queued`/`done`, adds `failed`, and posts a failure comment without marking done.
-If GitHub sync fails, GET exposes `lifecycle: pending` while preserving the real terminal
-result. Retry with authenticated `POST /api/v1/tasks/{task_id}/sync` and JSON `{}`;
-this uses the stored result and needs no new repository credential or callback.
-A `synced` report is a no-op. Comments use a stable marker for retry
-deduplication; the gateway serializes sync attempts with a 30-minute crash-recovery lease.
-There is no background lifecycle reconciler: pending results require an explicit retry.
-Secrets survive transient failures and are cleaned up after successful sync. Expiry,
-revocation, cleanup retries, and partial-restore ownership are described in the migration guide.
+Terminal results are persisted before the gateway attempts task-credential cleanup.
+The lifecycle operation records cleanup progress and sets `lifecycle: synced` when
+cleanup succeeds; it does not update GitHub labels or comments. If cleanup is still
+pending, the recorded task result remains available and an authorized
+`POST /api/v1/tasks/{task_id}/sync` with JSON `{}` retries the cleanup operation.
+There is no background lifecycle reconciler: pending cleanup requires an explicit
+retry. Expiry, revocation, cleanup retries, and partial-restore ownership are
+described in the migration guide.
 
 Dispatch failures return 500 and persist failure, never false acceptance. A process
 crash between recording queued intent and completing dispatch can leave `queued`;
@@ -159,13 +169,14 @@ Empty, whitespace-only, unchanged, malformed, or partial edits cannot succeed.
 Only validation success and a finite judge score meeting the threshold authorize GitHub
 code writes. Heuristic no-key review remains available for legacy explicit-edit jobs,
 but cannot authorize issue-only publication. The pipeline creates a deterministic
-`codefactory/issue-...` branch and PR with `Closes #N`, reuses matching branch/open PR
-state, and never force-updates a conflicting branch or recreates a closed PR. A base
-branch change detected before publication fails closed; GitHub updates are not atomic
-with that check, so human review is still required. A network failure after a GitHub
-write may leave an artifact even if the task reports failure; inspect the deterministic
-branch/PR before recovery. Explicit `files`/`edits`/`changes` jobs still return a patch
-from an isolated workspace without automatically publishing it.
+`codefactory/<task-id>` branch using the current 32-character lowercase-hex task ID.
+It reuses the branch only when its tree matches the candidate; a conflict fails. An
+existing PR must be open and target the expected base branch, and its body includes
+`Closes #N`. A base branch change detected before publication fails closed; GitHub
+updates are not atomic with that check, so human review is still required. A network
+failure after a GitHub write may leave an artifact even if the task reports failure;
+inspect the deterministic branch/PR before recovery. Explicit `files`/`edits`/`changes`
+jobs still return a patch from an isolated workspace without automatically publishing it.
 
 ### Local Verification
 
