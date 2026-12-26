@@ -773,11 +773,6 @@
                         }
                     }
                 },
-                "taskCredentialTtlSeconds": {
-                    "type": "integer",
-                    "minimum": 60,
-                    "maximum": 604800
-                },
                 "taskJobTtlSecondsAfterFinished": {
                     "type": "integer",
                     "minimum": 1,

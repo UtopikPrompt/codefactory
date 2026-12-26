@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPBasic
 
-TASK_FIELDS = ("task_id", "repo", "issue_number", "status", "lifecycle", "credential_cleanup",
+TASK_FIELDS = ("task_id", "repo", "issue_number", "status",
                "role", "retry_of", "retry_task_id", "attempts", "config_version", "config_hash")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 TASK_ID = re.compile(r"[0-9a-f]{32}")

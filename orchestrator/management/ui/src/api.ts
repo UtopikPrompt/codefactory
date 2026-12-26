@@ -4,8 +4,6 @@ export interface Task {
     issue_number: number | null
     status: string
     role?: 'coder' | 'doc' | null
-    lifecycle?: string
-    credential_cleanup?: string
     attempts?: number
     retry_of?: string | null
     retry_task_id?: string | null
