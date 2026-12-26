@@ -1,4 +1,3 @@
-import base64
 import copy
 import hashlib
 import hmac
@@ -7,12 +6,9 @@ import json
 import logging
 import os
 import re
-import secrets
-import ssl
 import sys
 import threading
 import time
-import urllib.error
 import urllib.request
 import uuid
 from functools import lru_cache
@@ -46,11 +42,10 @@ from security import (
     validate_repository as _security_validate_repository,
 )
 from task_api import TaskAPI
-from task_store import connect_task_database, retry_lifecycle
+from task_store import connect_task_database
+import task_signing
 
-__all__ = ["copy", "hashlib", "parse_qs", "re", "secrets", "uuid"]
-
-SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_AUTH_TOKEN", "")
+__all__ = ["copy", "hashlib", "parse_qs", "re", "task_signing", "uuid"]
 
 logger = logging.getLogger("gateway")
 # StreamHandler with flushLevel=DEBUG forces every record to flush immediately.
@@ -64,11 +59,6 @@ logger.addHandler(stream)
 logger.setLevel(logging.INFO)
 logger.propagate = False
 
-POD_NAMESPACE = os.environ.get("POD_NAMESPACE", "orchestrator")
-WORKER_JOB_TEMPLATE = os.environ.get("WORKER_JOB_TEMPLATE", "orchestrator-worker")
-
-SA_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-SA_CA_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 DB_INIT_LOCK = threading.Lock()
 
 
@@ -77,19 +67,9 @@ def _github_app():
     return GitHubAuth(os.environ)
 
 
-class KubernetesError(Exception):
-    def __init__(self, status=None):
-        self.status = status
-        super().__init__("kubernetes-request-failed")
-
-
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise ValueError("redirect-rejected")
-
-
-def _secret_path(name=""):
-    return f"/api/v1/namespaces/{POD_NAMESPACE}/secrets" + ("/" + name if name else "")
 
 
 def _reject_credentials(payload, *tokens):
@@ -100,45 +80,12 @@ def _validate_repository(repo, issue, token):
     return _security_validate_repository(repo, issue, token, _github)
 
 
-def _create_task_secret(task_id, repo, callback):
-    name = "task-credential-" + task_id
-    expires_at = str(time.time() + int(os.environ.get("TASK_CREDENTIAL_TTL_SECONDS", "86400")))
-    secret = {
-        "apiVersion": "v1", "kind": "Secret", "type": "Opaque", "immutable": True,
-        "metadata": {"name": name, "namespace": POD_NAMESPACE,
-                     "labels": {"codefactory-task": task_id},
-                     "annotations": {"repository": repo.lower(), "expires-at": expires_at}},
-        "data": {key: base64.b64encode(value.encode()).decode() for key, value in
-                 (("repository-auth", "github-app"), ("callback-token", callback),
-                  ("expires-at", expires_at))},
-    }
-    response = _k8s_request("POST", _secret_path(), secret)
-    uid = response.get("metadata", {}).get("uid")
-    if not isinstance(uid, str) or not uid:
-        raise KubernetesError()
-    return uid
-
-
-def _delete_task_secret(task):
-    if task["credential_ref"]:
-        if not task["credential_uid"]:
-            raise KubernetesError(409)
-        try:
-            _k8s_request("DELETE", _secret_path(task["credential_ref"]), {
-                "apiVersion": "v1", "kind": "DeleteOptions",
-                "preconditions": {"uid": task["credential_uid"]},
-            })
-        except KubernetesError as error:
-            if error.status != 404:
-                raise
-
-
 def _identity(payload):
     return _security_identity(payload)
 
 
 def _task_db():
-    path = os.environ.get("TASK_DB_PATH", "/data/tasks/tasks.sqlite3")
+    path = os.environ.get("TASK_DB_PATH", "/data/tasks/tasks-v2.sqlite3")
     db = connect_task_database(path, DB_INIT_LOCK)
     try:
         agent_config.initialize(db, os.environ)
@@ -162,57 +109,8 @@ def _github(method, path, body=None, *, token):
         return json.loads(raw) if raw else None
 
 
-def _sync_lifecycle(task):
-    return None
-
-
-def _retry_lifecycle(task_id):
-    return retry_lifecycle(task_id, _task_db, _delete_task_secret, KubernetesError, logger)
-
-
 def _is_external_workflow_payload(payload):
     return _security_is_external_workflow_payload(payload)
-
-
-def _k8s_base_url():
-    host = os.environ.get("KUBERNETES_SERVICE_HOST")
-    if not host:
-        raise RuntimeError("missing-k8s-service-host")
-    port = os.environ.get("KUBERNETES_SERVICE_PORT_HTTPS", "443")
-    return f"https://{host}:{port}"
-
-
-def _k8s_bearer_token():
-    with open(SA_TOKEN_PATH, "r", encoding="utf-8") as token_file:
-        return token_file.read().strip()
-
-
-def _k8s_ssl_context():
-    return ssl.create_default_context(cafile=SA_CA_PATH)
-
-
-def _k8s_request(method, path, body=None):
-    token = _k8s_bearer_token()
-    ctx = _k8s_ssl_context()
-    url = f"{_k8s_base_url()}{path}"
-    data = None
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-    if body is not None:
-        data = json.dumps(body).encode("utf-8")
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url=url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=ctx)).open(req, timeout=10) as resp:
-            raw = resp.read() or b"{}"
-            return json.loads(raw.decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        logger.error(
-            "k8s-request-failed method=%s path=%s status=%s",
-            method, path, error.code,
-        )
-        raise KubernetesError(error.code) from None
-    except (OSError, ValueError):
-        raise KubernetesError() from None
 
 
 def _validate_assigned_task_id(task_id):
@@ -267,7 +165,7 @@ TASKS_BY_STATUS = Gauge(
 
 def _refresh_task_state_metrics():
     TASKS_BY_STATUS.clear()
-    path = os.environ.get("TASK_DB_PATH", "/data/tasks/tasks.sqlite3")
+    path = os.environ.get("TASK_DB_PATH", "/data/tasks/tasks-v2.sqlite3")
     if not os.path.exists(path):
         return
     db = _task_db()
@@ -310,10 +208,6 @@ class Handler(BaseHTTPRequestHandler):
         management_token = os.environ.get("MANAGEMENT_SERVICE_TOKEN", "")
         return bool(management_token) and hmac.compare_digest(
             authorization.encode(), ("token " + management_token).encode())
-
-    def _supervisor_authorized(self):
-        return bool(SUPERVISOR_TOKEN) and hmac.compare_digest(
-            self.headers.get("Authorization", "").encode(), f"token {SUPERVISOR_TOKEN}".encode())
 
     def _lookup(self, db):
         return self._task_api().lookup(db)
@@ -373,6 +267,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._json(401, {"error": "unauthorized"})
                 return
+
+        if (urlsplit(path).path.startswith("/api/v1/supervisor/tasks/")
+                    and urlsplit(path).path.endswith("/state")):
+                self._task_api().broker_state()
+                return
             db = _task_db()
             try:
                 self._json(200, agent_config.active(db))
@@ -409,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_post(self):
         path = urlsplit(self.path).path
         task_callback = (path.startswith("/api/v1/tasks/") and path != "/api/v1/tasks/spawn"
-                 and not path.endswith(("/retry", "/sync")))
+                 and not path.endswith("/retry"))
         supervisor_endpoint = path.startswith("/api/v1/supervisor/tasks/")
         try:
             if "X-Repository-Token" in self.headers:
@@ -424,8 +323,18 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict) or not isinstance(payload.get("payload", {}), dict):
                 raise TypeError("invalid-payload")
-            if path.endswith("/credentials") and (task_callback or supervisor_endpoint):
-                self._task_api().credentials(payload, supervisor=supervisor_endpoint)
+            if path.endswith("/broker") and task_callback:
+                self._task_api().credentials(payload)
+            elif path == "/api/v1/supervisor/tasks/reserve":
+                self._task_api().reserve(payload)
+            elif path == "/api/v1/supervisor/tasks/seal":
+                self._task_api().seal(payload)
+            elif path == "/api/v1/supervisor/tasks/joback":
+                self._task_api().joback(payload)
+            elif path.endswith("/transition") and supervisor_endpoint:
+                self._task_api().broker_transition(payload)
+            elif path.endswith("/broker") and supervisor_endpoint:
+                self._task_api().supervisor_repository_broker(payload)
             elif path == "/api/v1/config/validate":
                 db = _task_db()
                 try:
@@ -448,8 +357,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._supervisor_result(payload)
             elif urlsplit(self.path).path.endswith("/retry") and self.path.startswith("/api/v1/tasks/"):
                 self._retry(payload)
-            elif urlsplit(self.path).path.endswith("/sync") and self.path.startswith("/api/v1/tasks/"):
-                self._resync(payload)
             elif self.path.startswith("/api/v1/tasks/"):
                 self._result(payload)
             else:
@@ -468,8 +375,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403, {"error": "repository-mismatch"})
         except CredentialError as error:
             self._json(403, {"error": str(error)})
-        except KubernetesError:
-            self._json(503, {"error": "credential-store-unavailable"})
+        except task_signing.SigningError as error:
+            self._json(401, {"error": str(error)})
         except (ValueError, TypeError, UnicodeDecodeError):
             self._json(400, {"error": "invalid-task-or-result"})
 
@@ -478,9 +385,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _spawn(self, payload, retry_of=None, retry_key=None):
         return self._task_api().spawn(payload, retry_of, retry_key)
-
-    def _resync(self, payload):
-        return self._task_api().resync(payload)
 
     def _result(self, payload):
         return self._task_api().result(payload)
@@ -494,8 +398,7 @@ class Handler(BaseHTTPRequestHandler):
 def _create_server():
     _github_app()
     management = os.environ.get("MANAGEMENT_SERVICE_TOKEN", "")
-    if management and (len(management) < 32 or management == SUPERVISOR_TOKEN
-                       or any(character.isspace() for character in management)):
+    if management and (len(management) < 32 or any(character.isspace() for character in management)):
         raise ValueError("management-service-credential-invalid")
     mode = os.environ.get("GATEWAY_TRANSPORT_MODE", "")
     if mode not in ("edge-tls", "local-http"):

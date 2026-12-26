@@ -47,10 +47,13 @@ spec:
             - name: metrics
               containerPort: 9000
           volumeMounts:
-            - name: task-state
-              mountPath: /data/tasks
+            - name: loop-state
+              mountPath: /data/loop-state
             - name: agent-catalog
               mountPath: /etc/codefactory/agent-catalog
+              readOnly: true
+            - name: task-signing-private
+              mountPath: /etc/codefactory/task-signing
               readOnly: true
           resources:
             requests:
@@ -99,8 +102,10 @@ spec:
               value: {{ index .Values.supervisor.config "allowed-base-branches" | quote }}
             - name: PR_REVIEWERS
               value: {{ .Values.supervisor.config.reviewers | quote }}
-            - name: TASK_DB_PATH
-              value: /data/tasks/tasks.sqlite3
+            - name: TASK_CHECKPOINT_DB_DIR
+              value: /data/loop-state
+            - name: TASK_SIGNING_PRIVATE_KEY_FILE
+              value: /etc/codefactory/task-signing/private.pem
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
@@ -111,11 +116,6 @@ spec:
               value: {{ include "orchestrator.agentCatalogHash" . | quote }}
             - name: AGENT_CATALOG_NAME_PREFIX
               value: {{ printf "%s-agent-catalog-" .Chart.Name | quote }}
-            - name: SUPERVISOR_AUTH_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.secretRefs.supervisorServiceToken.name | quote }}
-                  key: {{ .Values.secretRefs.supervisorServiceToken.key | quote }}
             - name: WORKER_JOB_TEMPLATE_CONFIGMAP
               value: {{ printf "%s-worker" .Chart.Name | quote }}
             - name: TASK_JOB_TTL_SECONDS_AFTER_FINISHED
@@ -133,9 +133,15 @@ spec:
       imagePullSecrets:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       volumes:
-        - name: task-state
-          persistentVolumeClaim:
-            claimName: {{ default (printf "%s-task-state" .Chart.Name) .Values.gateway.persistence.existingClaim }}
+        - name: loop-state
+          emptyDir: {}
+        - name: task-signing-private
+          secret:
+            secretName: {{ .Values.secretRefs.taskCapability.name | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.secretRefs.taskCapability.privateKey | quote }}
+                path: private.pem
         - name: agent-catalog
           configMap:
             name: {{ .Chart.Name }}-agent-catalog-{{ include "orchestrator.agentCatalogHash" . | trunc 12 }}

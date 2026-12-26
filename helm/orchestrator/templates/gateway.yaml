@@ -28,6 +28,7 @@ spec:
         app.kubernetes.io/managed-by: Helm
     spec:
       serviceAccountName: {{ .Chart.Name }}-gateway
+      automountServiceAccountToken: false
       securityContext:
         runAsUser: 1001
         runAsNonRoot: true
@@ -49,6 +50,9 @@ spec:
             - name: github-app-key
               mountPath: /etc/github-app
               readOnly: true
+            - name: task-signing-public
+              mountPath: /etc/codefactory/task-signing
+              readOnly: true
           env:
             - name: GITHUB_OIDC_AUDIENCE
               value: {{ .Values.githubAuth.audience | quote }}
@@ -69,17 +73,12 @@ spec:
                   name: {{ .Values.secretRefs.managementServiceToken.name | quote }}
                   key: {{ .Values.secretRefs.managementServiceToken.key | quote }}
             {{- end }}
-            - name: SUPERVISOR_AUTH_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.secretRefs.supervisorServiceToken.name | quote }}
-                  key: {{ .Values.secretRefs.supervisorServiceToken.key | quote }}
             - name: GATEWAY_TRANSPORT_MODE
               value: {{ .Values.gateway.transportMode | quote }}
-            - name: TASK_CREDENTIAL_TTL_SECONDS
-              value: {{ .Values.gateway.taskCredentialTtlSeconds | quote }}
             - name: TASK_DB_PATH
-              value: /data/tasks/tasks.sqlite3
+              value: /data/tasks/tasks-v2.sqlite3
+            - name: TASK_SIGNING_PUBLIC_KEY_FILE
+              value: /etc/codefactory/task-signing/public.pem
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
@@ -122,6 +121,13 @@ spec:
         - name: task-state
           persistentVolumeClaim:
             claimName: {{ default (printf "%s-task-state" .Chart.Name) .Values.gateway.persistence.existingClaim }}
+        - name: task-signing-public
+          secret:
+            secretName: {{ .Values.secretRefs.taskCapability.name | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.secretRefs.taskCapability.publicKey | quote }}
+                path: public.pem
 {{- if not .Values.gateway.persistence.existingClaim }}
 {{- if .Values.gateway.persistence.pv.create }}
 {{- if ne .Values.gateway.persistence.volumeName .Values.gateway.persistence.pv.name }}
@@ -204,27 +210,3 @@ kind: ServiceAccount
 metadata:
   name: {{ .Chart.Name }}-gateway
   namespace: {{ .Release.Namespace }}
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: {{ .Chart.Name }}-gateway
-  namespace: {{ .Release.Namespace }}
-rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["create", "delete"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: {{ .Chart.Name }}-gateway
-  namespace: {{ .Release.Namespace }}
-subjects:
-  - kind: ServiceAccount
-    name: {{ .Chart.Name }}-gateway
-    namespace: {{ .Release.Namespace }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ .Chart.Name }}-gateway

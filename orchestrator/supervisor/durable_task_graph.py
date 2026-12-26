@@ -1,4 +1,4 @@
-"""LangGraph boundary for the DB-authoritative durable task workflow."""
+"""LangGraph stages over the gateway-owned v2 broker state."""
 
 import asyncio
 import json
@@ -7,16 +7,9 @@ import time
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from task_runtime import (
-    failure_feedback,
-    record_task_event,
-    requeue_failed_task,
-    review_topics,
-    safe_judge_review,
-    validate_task_id,
-)
+from task_runtime import failure_feedback, review_topics, safe_judge_review, validate_task_id
 
-WORKFLOW_SCHEMA_VERSION = 1
+WORKFLOW_SCHEMA_VERSION = 2
 
 
 class DurableTaskState(TypedDict, total=False):
@@ -30,8 +23,7 @@ class DurableTaskState(TypedDict, total=False):
 class DurableTaskFailure(RuntimeError):
     def __init__(self, stage, error):
         super().__init__(str(error))
-        self.stage = stage
-        self.error = error
+        self.stage, self.error = stage, error
 
 
 def _guarded(stage, operation):
@@ -43,87 +35,81 @@ def _guarded(stage, operation):
             raise
         except Exception as error:
             raise DurableTaskFailure(stage, error) from error
-
     return run
 
 
 class DurableTaskWorkflow:
-    """Run actual task operations while keeping checkpoint state non-authoritative."""
-
-    def __init__(self, supervisor, db):
+    def __init__(self, supervisor):
         self.supervisor = supervisor
-        self.db = db
 
     @staticmethod
     def _owner(config):
         return config["configurable"]["claim_owner"]
 
     def _task(self, state, config):
-        owner = self._owner(config)
-        validate_task_id(state["task_id"])
-        task = self.db.execute("SELECT * FROM tasks WHERE task_id=?", (state["task_id"],)).fetchone()
-        if (task is None or task["status"] != "running" or task["claim_owner"] != owner
-                or task["attempts"] != state["attempt"]):
+        task = self.supervisor.broker.state(state["task_id"])
+        if (task["status"] != "running" or task.get("claim_owner") != self._owner(config)
+                or task.get("attempts") != state["attempt"]):
             raise RuntimeError("task-claim-lost")
         return task
 
     def _runtime(self, task):
-        _, runtime = self.supervisor._load_pinned_catalog(task, self.db)
+        _, runtime = self.supervisor._load_pinned_catalog(task)
         return runtime
 
-    def _event(self, state, config, actor, action, outcome, **values):
-        record_task_event(self.db, state["task_id"], state["attempt"], actor, action, outcome,
-                          claim_owner=self._owner(config), claim_attempt=state["attempt"], **values)
+    def _transition(self, task, config, **values):
+        return self.supervisor.broker.transition(task, self._owner(config), **values)
 
-    def _has_event(self, state, actor, action, outcome):
-        return self.db.execute("""SELECT 1 FROM task_events WHERE task_id=? AND attempt=?
-            AND actor=? AND action=? AND outcome=? LIMIT 1""",
-            (state["task_id"], state["attempt"], actor, action, outcome)).fetchone() is not None
+    def _event(self, task, config, actor, action, outcome, **values):
+        self._transition(task, config, event={
+            "actor": actor, "action": action, "outcome": outcome, **values,
+        })
+
+    def _has_event(self, task, actor, action, outcome):
+        # Broker state deliberately exposes no private event history.  The
+        # idempotent persisted artifacts are the replay authority.
+        return ((action == "plan" and bool(task.get("plan")))
+                or (action == "dispatch" and bool(task.get("job_ack")))
+                or (action == "publish" and bool(task.get("pr_url"))))
 
     async def plan(self, state, config):
         supervisor = self.supervisor
         task = self._task(state, config)
         if json.loads(task["payload"]).get("repository_auth") != "github-app":
             raise RuntimeError("task-authentication-unsupported")
-        catalog, runtime = supervisor._load_pinned_catalog(task, self.db)
+        catalog, runtime = supervisor._load_pinned_catalog(task)
         if task["attempts"] >= supervisor.MAX_TOTAL_ATTEMPTS and not task["result"]:
-            self._event(state, config, "supervisor", "task", "failed", reason="max-total-attempts-exhausted")
-            supervisor._complete_via_gateway(task["task_id"], "failed", runtime,
-                                             claim_owner=self._owner(config), attempt=state["attempt"],
-                                             error="max-total-attempts-exhausted")
+            self._event(task, config, "supervisor", "task", "failed",
+                        reason="max-total-attempts-exhausted")
+            supervisor._complete_via_gateway(
+                task["task_id"], "failed", runtime,
+                claim_owner=self._owner(config), attempt=state["attempt"],
+                error="max-total-attempts-exhausted")
             return {"terminal": True}
         if not task["plan"]:
             plan = await supervisor._plan_task(task, catalog, runtime)
-            updated = self.db.execute("""UPDATE tasks SET plan=? WHERE task_id=? AND status='running'
-                AND claim_owner=? AND attempts=?""",
-                (plan, task["task_id"], self._owner(config), state["attempt"]))
-            if updated.rowcount != 1:
-                raise RuntimeError("task-claim-lost")
-            self._event(state, config, "supervisor", "plan", "recorded")
+            self._transition(task, config, updates={"plan": plan}, event={
+                "actor": "supervisor", "action": "plan", "outcome": "recorded",
+            })
         else:
-            self._event(state, config, "supervisor", "plan", "reused")
+            self._event(task, config, "supervisor", "plan", "reused")
         return state
 
     async def dispatch(self, state, config):
-        supervisor = self.supervisor
         task = self._task(state, config)
         if task["result"]:
             return state
-        if task["job"]:
+        if task["job_ack"]:
             return state
         runtime = self._runtime(task)
         endpoints = runtime["worker_inference_endpoints"]
-        endpoint_index = supervisor._allocate_worker_endpoint(
-            self.db, task["task_id"], self._owner(config), len(endpoints))
+        endpoint = endpoints[(task["attempts"] - 1) % len(endpoints)]
         runtime = dict(runtime)
-        runtime["coder_url"] = endpoints[endpoint_index]["url"]
-        job_name = supervisor._dispatch_task(task, runtime)
-        updated = self.db.execute("""UPDATE tasks SET job=? WHERE task_id=? AND status='running'
-            AND claim_owner=? AND attempts=?""",
-            (json.dumps({"name": job_name}), task["task_id"], self._owner(config), state["attempt"]))
-        if updated.rowcount != 1:
-            raise RuntimeError("task-claim-lost")
-        self._event(state, config, "supervisor", "dispatch", "dispatched")
+        runtime["coder_url"] = endpoint["url"]
+        envelope = task.get("signing_envelope") or self.supervisor.broker.seal(task, self._owner(config))
+        task = {**task, "signing_envelope": envelope}
+        job_name = self.supervisor._dispatch_task(task, runtime)
+        self.supervisor.broker.joback(task, self._owner(config), job_name)
         return state
 
     async def candidate(self, state, config):
@@ -131,140 +117,96 @@ class DurableTaskWorkflow:
         while time.monotonic() < deadline:
             task = self._task(state, config)
             if task["result"]:
-                candidate = json.loads(task["result"])
-                if candidate.get("status") != "candidate":
-                    raise RuntimeError(candidate.get("error", "worker-candidate-failed"))
-                candidate_attempt = candidate.get("attempt", task["attempts"])
-                if type(candidate_attempt) is not int or candidate_attempt != state["attempt"]:
+                result = json.loads(task["result"])
+                if result.get("status") != "candidate":
+                    raise RuntimeError(result.get("error", "worker-candidate-failed"))
+                if result.get("attempt") != state["attempt"]:
                     raise RuntimeError("task-attempt-mismatch")
                 return state
-            updated = self.db.execute("""UPDATE tasks SET claimed_at=? WHERE task_id=? AND status='running'
-                AND claim_owner=? AND attempts=?""",
-                (time.time(), state["task_id"], self._owner(config), state["attempt"]))
-            if updated.rowcount != 1:
-                raise RuntimeError("task-claim-lost")
+            self._transition(task, config, updates={"claim_renewed": True})
             await asyncio.sleep(float(os.environ.get("TASK_POLL_SECONDS", "5")))
         raise RuntimeError("worker-result-timeout")
 
     def _retry_rejected(self, state, config, task, score, review):
-        supervisor = self.supervisor
-        feedback = failure_feedback("judge", "judge-rejected", state["attempt"], review)
-        if state["attempt"] >= supervisor.MAX_TOTAL_ATTEMPTS:
-            if not self._has_event(state, "supervisor", "task", "failed"):
-                self._event(state, config, "supervisor", "task", "failed", reason="judge-rejected",
-                            score=score, review_topics=review_topics(review))
-            runtime = self._runtime(task)
-            supervisor._complete_via_gateway(task["task_id"], "failed", runtime,
-                                             claim_owner=self._owner(config), attempt=state["attempt"],
-                                             error="judge-rejected-after-eight-attempts", score=score,
-                                             review=safe_judge_review(review, (task["payload"],)))
+        if state["attempt"] >= self.supervisor.MAX_TOTAL_ATTEMPTS:
+            self.supervisor._complete_via_gateway(
+                task["task_id"], "failed", self._runtime(task),
+                claim_owner=self._owner(config), attempt=state["attempt"],
+                error="judge-rejected-after-eight-attempts", score=score,
+                review=safe_judge_review(review, (task["payload"],)))
         else:
-            if not self._has_event(state, "supervisor", "task", "retrying"):
-                self._event(state, config, "supervisor", "task", "retrying", reason="judge-rejected",
-                            score=score, review_topics=review_topics(review))
-            requeue_failed_task(self.db, task["task_id"], self._owner(config), feedback)
+            feedback = failure_feedback("judge", "judge-rejected", state["attempt"], review)
+            self._transition(task, config, updates={"retry_feedback": feedback}, event={
+                "actor": "supervisor", "action": "task", "outcome": "retrying",
+                "reason": "judge-rejected", "score": score,
+                "review_topics": review_topics(review),
+            }, requeue=True)
         return {"accepted": False}
 
     async def judge(self, state, config):
         task = self._task(state, config)
-        previous = self.db.execute("""SELECT score,outcome FROM task_events WHERE task_id=? AND attempt=?
-            AND actor='judge' AND action='review' ORDER BY event_id DESC LIMIT 1""",
-            (state["task_id"], state["attempt"])).fetchone()
-        if previous and previous["outcome"] == "accepted":
-            return {"accepted": True}
-        if previous and previous["outcome"] == "rejected":
-            details = self.db.execute("""SELECT failure_details FROM task_events WHERE task_id=? AND attempt=?
-                AND actor='judge' AND action='review' ORDER BY event_id DESC LIMIT 1""",
-                (state["task_id"], state["attempt"])).fetchone()
-            review = ""
-            if details and details["failure_details"]:
-                review = json.loads(details["failure_details"]).get("summary", "")
-            return self._retry_rejected(state, config, task, previous["score"] or 0, review)
-
         candidate = json.loads(task["result"] or "{}")
-        if candidate.get("status") != "candidate":
-            raise RuntimeError(candidate.get("error", "worker-candidate-failed"))
         candidate_attempt = candidate.pop("attempt", task["attempts"])
-        if type(candidate_attempt) is not int or candidate_attempt != state["attempt"]:
-            raise RuntimeError("task-attempt-mismatch")
+        if candidate.get("status") != "candidate" or candidate_attempt != state["attempt"]:
+            raise RuntimeError("worker-candidate-failed")
         candidate = self.supervisor._verified_candidate_patch(task, candidate)
         runtime = self._runtime(task)
         score, review = await self.supervisor._judge_candidate(task, candidate, runtime)
-        threshold = float(runtime["threshold"])
-        if not 0 <= threshold <= 1:
-            raise RuntimeError("acceptance-threshold-invalid")
-        accepted = score >= threshold
+        accepted = score >= float(runtime["threshold"])
         summary = safe_judge_review(review, (
             task["payload"], candidate.get("patch", ""),
-            *(edit.get("content", "") for edit in candidate.get("edits", []) if isinstance(edit, dict)),
+            *(edit.get("content", "") for edit in candidate.get("edits", [])),
         ))
-        self._event(state, config, "judge", "review", "accepted" if accepted else "rejected",
+        self._event(task, config, "judge", "review",
+                    "accepted" if accepted else "rejected",
                     reason=None if accepted else "judge-rejected", score=score,
                     review_topics=review_topics(review),
                     failure_details={"stage": "judge", "code": "review-rejected", "summary": summary}
-                    if summary and not accepted else None,
-                    task_updates={"judge_review": summary or ""} if accepted else None)
+                    if summary and not accepted else None)
         if not accepted:
             return self._retry_rejected(state, config, task, score, review)
+        self._transition(self._task(state, config), config, updates={"judge_review": summary or ""})
         return {"accepted": True}
 
     async def publish(self, state, config):
         task = self._task(state, config)
-        if not self._has_event(state, "judge", "review", "accepted"):
-            raise RuntimeError("candidate-not-judge-accepted")
         if task["pr_url"]:
             return state
-        if not self._has_event(state, "supervisor", "publish", "started"):
-            self._event(state, config, "supervisor", "publish", "started")
         candidate = json.loads(task["result"] or "{}")
-        candidate_attempt = candidate.pop("attempt", task["attempts"])
-        if type(candidate_attempt) is not int or candidate_attempt != state["attempt"]:
-            raise RuntimeError("task-attempt-mismatch")
-        runtime = self._runtime(task)
-        pr_url = self.supervisor._publish_candidate(task, candidate, runtime)
-        self._event(state, config, "supervisor", "publish", "completed",
-                    task_updates={"pr_url": pr_url})
+        candidate.pop("attempt", None)
+        pr_url = self.supervisor._publish_candidate(task, candidate, self._runtime(task))
+        self._transition(task, config, updates={"pr_url": pr_url}, event={
+            "actor": "supervisor", "action": "publish", "outcome": "completed",
+        })
         return state
 
     async def complete(self, state, config):
         task = self._task(state, config)
         if not task["pr_url"]:
             raise RuntimeError("pr-publication-unverified")
-        review_event = self.db.execute("""SELECT score FROM task_events WHERE task_id=? AND attempt=?
-            AND actor='judge' AND action='review' AND outcome='accepted' ORDER BY event_id DESC LIMIT 1""",
-            (state["task_id"], state["attempt"])).fetchone()
-        runtime = self._runtime(task)
         self.supervisor._complete_via_gateway(
-            task["task_id"], "completed", runtime, claim_owner=self._owner(config),
-            attempt=state["attempt"], pr_url=task["pr_url"], score=review_event["score"],
-            review=task["judge_review"], config_version=task["config_version"],
-            config_hash=task["config_hash"],
+            task["task_id"], "completed", self._runtime(task),
+            claim_owner=self._owner(config), attempt=state["attempt"],
+            pr_url=task["pr_url"], config_version=task["config_version"],
+            config_hash=task["config_hash"], review=task["judge_review"],
         )
         return state
 
 
 def build_durable_task_graph(workflow, checkpointer):
-    """Compile the real claimed-task stages with a persistent checkpointer."""
     graph = StateGraph(DurableTaskState)
-    graph.add_node("plan", _guarded("planner", workflow.plan))
-    graph.add_node("dispatch", _guarded("worker", workflow.dispatch))
-    graph.add_node("candidate", _guarded("worker", workflow.candidate))
-    graph.add_node("judge", _guarded("judge", workflow.judge))
-    graph.add_node("publish", _guarded("publish", workflow.publish))
-    graph.add_node("complete", _guarded("supervisor", workflow.complete))
+    for name in ("plan", "dispatch", "candidate", "judge", "publish", "complete"):
+        graph.add_node(name, _guarded(
+            "planner" if name == "plan" else "judge" if name == "judge"
+            else "publish" if name == "publish" else "worker" if name in ("dispatch", "candidate")
+            else "supervisor", getattr(workflow, name)))
     graph.add_edge(START, "plan")
-    graph.add_conditional_edges(
-        "plan",
-        lambda state: END if state.get("terminal") else "dispatch",
-        {"dispatch": "dispatch", END: END},
-    )
+    graph.add_conditional_edges("plan", lambda state: END if state.get("terminal") else "dispatch",
+                                {"dispatch": "dispatch", END: END})
     graph.add_edge("dispatch", "candidate")
     graph.add_edge("candidate", "judge")
-    graph.add_conditional_edges(
-        "judge",
-        lambda state: "publish" if state.get("accepted") else END,
-        {"publish": "publish", END: END},
-    )
+    graph.add_conditional_edges("judge", lambda state: "publish" if state.get("accepted") else END,
+                                {"publish": "publish", END: END})
     graph.add_edge("publish", "complete")
     graph.add_edge("complete", END)
     return graph.compile(checkpointer=checkpointer)

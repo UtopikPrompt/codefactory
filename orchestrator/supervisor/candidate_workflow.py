@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import PurePosixPath
 
 from task_runtime import validate_task_id
+from gateway_broker import GatewayBroker
 
 DOCUMENTATION_ROOT_FILES = {"README.md", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md", "CODE_OF_CONDUCT.md"}
 
@@ -41,17 +42,8 @@ class AppGitHub:
     def refresh(self):
         try:
             base = self.runtime.get("acceptor_url", os.environ.get("ACCEPTOR_URL", ""))
-            token = os.environ.get("SUPERVISOR_AUTH_TOKEN", "")
-            if not base.startswith("https://") or not token:
-                raise ValueError()
-            request = urllib.request.Request(base.rstrip("/") + "/api/v1/supervisor/tasks/" + self.task["task_id"] + "/credentials",
-                                             data=b"{}", method="POST", headers={"Authorization": "token " + token,
-                                             "Content-Type": "application/json"})
-            with self.opener.open(request, timeout=30) as response:
-                raw = response.read(8193)
-                if response.status != 200 or len(raw) > 8192:
-                    raise ValueError()
-                credential = json.loads(raw)
+            broker = GatewayBroker(base, self.opener)
+            credential = broker.repository_broker(self.task, self.task["claim_owner"])
             token, expires = credential["token"], credential["expires_at"]
             if (credential["repo"].lower() != self.task["repo"].lower() or not isinstance(token, str) or not token
                     or len(token) > 4096 or any(char.isspace() for char in token)
@@ -302,13 +294,12 @@ def publish_candidate(task, candidate, runtime, github_request):
 
 def complete_via_gateway(task_id, status, runtime, details, urlopen):
     validate_task_id(task_id)
-    token = os.environ.get("SUPERVISOR_AUTH_TOKEN", "")
-    if not token:
-        raise RuntimeError("supervisor-gateway-credential-required")
     body = json.dumps({"task_id": task_id, "status": status, **details}).encode()
     acceptor_url = (runtime or {}).get("acceptor_url", os.environ.get("ACCEPTOR_URL", "http://orchestrator-gateway:8000"))
+    from task_signing import broker_authorization
+    token = broker_authorization()
     request = urllib.request.Request(
         acceptor_url.rstrip("/") + f"/api/v1/supervisor/tasks/{task_id}", data=body,
-        headers={"Authorization": "token " + token, "Content-Type": "application/json"}, method="POST")
+        headers={"Authorization": token, "Content-Type": "application/json"}, method="POST")
     with urlopen(request, timeout=30) as response:
         return json.loads(response.read() or b"{}")

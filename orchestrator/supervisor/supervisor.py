@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import candidate_workflow as _candidate_workflow
 import httpx
+from gateway_broker import GatewayBroker
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
@@ -28,22 +29,10 @@ from prometheus_client import (
 )
 from supervisor_runtime import SupervisorLoop as _SupervisorRuntime
 from task_runtime import (
-    allocate_worker_endpoint as _runtime_allocate_worker_endpoint,
-)
-from task_runtime import (
-    claim_queued_task as _claim_queued_task,
-)
-from task_runtime import (
     dispatch_task as _runtime_dispatch_task,
 )
 from task_runtime import (
     load_pinned_catalog as _runtime_load_pinned_catalog,
-)
-from task_runtime import (
-    release_task_claim as _release_task_claim,
-)
-from task_runtime import (
-    task_database as _task_database,
 )
 
 logging.basicConfig(
@@ -53,38 +42,20 @@ logging.basicConfig(
 logger = logging.getLogger("supervisor-loop")
 
 MAX_TOTAL_ATTEMPTS = 8
-TASK_DB_PATH = os.environ.get("TASK_DB_PATH", "/data/tasks/tasks.sqlite3")
+broker = None
 
 
-def task_database(path: str | None = None):
-    return _task_database(path or os.environ.get("TASK_DB_PATH", TASK_DB_PATH))
-
-
-def checkpoint_database_path(db, attempt, schema_version):
+def checkpoint_database_path(task, attempt, schema_version):
     configured = os.environ.get("TASK_CHECKPOINT_DB_DIR")
     if configured and not os.path.isabs(configured):
         raise RuntimeError("checkpoint-path-must-be-absolute")
-    database_path = db.execute("PRAGMA database_list").fetchone()["file"]
-    directory = configured or (os.path.dirname(database_path) if database_path else "/data/tasks")
+    directory = configured or "/data/loop-state"
     os.makedirs(directory, exist_ok=True)
     return os.path.join(directory, f"checkpoints-v{schema_version}-attempt-{attempt}.sqlite3")
 
 
-def claim_queued_task(db, owner: str, now: float | None = None, lease_seconds: int = 900,
-                      max_active_tasks: int = 2):
-    return _claim_queued_task(db, owner, now, lease_seconds, MAX_TOTAL_ATTEMPTS, max_active_tasks)
-
-
-def _allocate_worker_endpoint(db, task_id: str, owner: str, endpoint_count: int):
-    return _runtime_allocate_worker_endpoint(db, task_id, owner, endpoint_count)
-
-
-def release_task_claim(db, task_id: str, owner: str, requeue: bool = True):
-    return _release_task_claim(db, task_id, owner, requeue)
-
-
 def _load_pinned_catalog(task, db=None):
-    return _runtime_load_pinned_catalog(task, _k8s_request, db)
+    return _runtime_load_pinned_catalog(task, _k8s_request, None)
 
 
 def _k8s_request(method: str, path: str, body: dict | None = None):
@@ -207,6 +178,8 @@ AGENT_TASK_ATTEMPT_DURATION = Histogram(
 
 class SupervisorLoop(_SupervisorRuntime):
     def __init__(self):
+        global broker
+        broker = GatewayBroker.from_environment()
         super().__init__(sys.modules[__name__])
 
 

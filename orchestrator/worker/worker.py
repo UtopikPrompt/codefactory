@@ -323,7 +323,7 @@ class GitHub:
         if any(name in os.environ for name in ("REPO_GITHUB_PAT", "GITHUB_TOKEN", "CODEFACTORY_AUTH_TOKEN",
                                               "PR_GITHUB_TOKEN", "GITHUB_AUTH_MODE", "CODEFACTORY_AUTH_MODE")):
             raise TaskFailure("repository-authentication-unsupported")
-        if os.environ.get("TASK_REPOSITORY_AUTH") != "github-app":
+        if not os.environ.get("TASK_CAPABILITY"):
             raise TaskFailure("repository-broker-required")
         if os.environ.get("TASK_REPOSITORY", "").lower() != repo.lower():
             raise TaskFailure("repository-credential-binding-mismatch")
@@ -350,13 +350,14 @@ class GitHub:
 
     async def refresh(self):
         task_id = os.environ.get("ASSIGNED_TASK_ID", "")
-        callback = os.environ.get("TASK_CALLBACK_TOKEN", "")
+        capability = os.environ.get("TASK_CAPABILITY", "")
         base = os.environ.get("ACCEPTOR_URL", "")
-        if not re.fullmatch(r"[0-9a-f]{32}", task_id) or not callback or not base.startswith("https://"):
+        if not re.fullmatch(r"[0-9a-f]{32}", task_id) or not capability or not base.startswith("https://"):
             raise TaskFailure("repository-broker-not-configured")
         try:
-            async with self.client.stream("POST", base.rstrip("/") + "/api/v1/tasks/" + task_id + "/credentials",
-                                          headers={"X-Task-Token": callback}, json={}, follow_redirects=False) as response:
+            async with self.client.stream("POST", base.rstrip("/") + "/api/v1/tasks/" + task_id + "/broker",
+                                          headers={"Authorization": "Bearer " + capability}, json={},
+                                          follow_redirects=False) as response:
                 if response.status_code != 200:
                     raise ValueError()
                 data = bytearray()
@@ -477,7 +478,7 @@ async def _generate_edits(issue, context, policy, supervisor_plan="", previous_f
         except ValueError:
             pass
         diagnostic = f"coder-http-error: status={exc.status_code} model={os.environ['CODER_MODEL']} response={detail}"
-        for name in ("REPO_GITHUB_PAT", "CODEFACTORY_AUTH_TOKEN", "TASK_CALLBACK_TOKEN", "GITHUB_TOKEN", "CODER_API_KEY"):
+        for name in ("REPO_GITHUB_PAT", "CODEFACTORY_AUTH_TOKEN", "TASK_CAPABILITY", "GITHUB_TOKEN", "CODER_API_KEY"):
             secret = os.environ.get(name)
             if secret:
                 diagnostic = diagnostic.replace(secret, "[REDACTED]")
@@ -710,12 +711,12 @@ async def _run_worker(
     assigned_task_id: str | None,
 ) -> dict:
     _validate_gateway_url(acceptor_url)
-    if not os.environ.get("TASK_CALLBACK_TOKEN"):
-        raise ValueError("task-callback-required")
+    if not os.environ.get("TASK_CAPABILITY"):
+        raise ValueError("task-capability-required")
     _reject_secret_content(json.dumps(spawn_payload))
     headers = {
         "Content-Type": "application/json",
-        "X-Task-Token": os.environ["TASK_CALLBACK_TOKEN"],
+        "Authorization": "Bearer " + os.environ["TASK_CAPABILITY"],
     }
     assigned_attempt = None
     if assigned_task_id is not None:
@@ -868,7 +869,7 @@ async def _report_result(
 # --------------------------------------------------------------------------- #
 
 def _reject_secret_content(content):
-    for name in ("REPO_GITHUB_PAT", "CODEFACTORY_AUTH_TOKEN", "TASK_CALLBACK_TOKEN", "GITHUB_TOKEN", "CODER_API_KEY"):
+    for name in ("REPO_GITHUB_PAT", "CODEFACTORY_AUTH_TOKEN", "TASK_CAPABILITY", "GITHUB_TOKEN", "CODER_API_KEY"):
         if os.environ.get(name) and os.environ[name] in content:
             raise TaskFailure("secret-in-model-context")
 

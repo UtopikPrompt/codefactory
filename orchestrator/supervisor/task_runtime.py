@@ -418,9 +418,8 @@ def dispatch_task(task, runtime, k8s_request):
     assigned_payload["supervisor_plan"] = task["plan"] or ""
     assigned_payload["retry_feedback"] = json.loads(task["retry_feedback"]) if task["retry_feedback"] else None
     env = [entry for entry in container.get("env", []) if entry.get("name") not in {
-        "ASSIGNED_TASK_ID", "ASSIGNED_TASK_PAYLOAD", "TASK_CALLBACK_TOKEN", "TASK_REPOSITORY",
-        "TASK_ATTEMPT",
-        "TASK_CREDENTIAL_EXPIRES_AT", "TASK_REPOSITORY_AUTH",
+        "ASSIGNED_TASK_ID", "ASSIGNED_TASK_PAYLOAD", "TASK_REPOSITORY",
+        "TASK_ATTEMPT", "TASK_CAPABILITY",
         "AGENT_CONFIG_VERSION", "AGENT_CONFIG_HASH", "JUDGE_URL", "JUDGE_MODEL",
         "JUDGE_NATIVE_DOWNLOAD", "JUDGE_ACCEPT_THRESHOLD", "OPENAI_API_KEY", "CODER_URL",
         "CODER_MODEL", "CODER_NATIVE_DOWNLOAD", "ACCEPTOR_URL", "ALLOWED_REPOS", "ALLOWED_REPO",
@@ -445,12 +444,7 @@ def dispatch_task(task, runtime, k8s_request):
         {"name": "WORKER_ROLE", "value": task_role},
         {"name": "WORKER_ROLE_INSTRUCTIONS", "value": role_instructions},
         {"name": "TASK_REPOSITORY", "value": task["repo"] or ""},
-        {"name": "TASK_CREDENTIAL_EXPIRES_AT", "valueFrom": {"secretKeyRef": {
-            "name": task["credential_ref"], "key": "expires-at"}}},
-        {"name": "TASK_REPOSITORY_AUTH", "valueFrom": {"secretKeyRef": {
-            "name": task["credential_ref"], "key": "repository-auth"}}},
-        {"name": "TASK_CALLBACK_TOKEN", "valueFrom": {"secretKeyRef": {
-            "name": task["credential_ref"], "key": "callback-token"}}},
+        {"name": "TASK_CAPABILITY", "value": task["signing_envelope"]},
         {"name": "CODER_URL", "value": runtime["coder_url"]},
         {"name": "CODER_MODEL", "value": runtime["coder_model"]},
         {"name": "CODER_NATIVE_DOWNLOAD", "value": str(runtime.get("coder_native_download", False)).lower()},

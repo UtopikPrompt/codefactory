@@ -21,6 +21,16 @@
                     "pattern": "^[-._A-Za-z0-9]+$"
                 }
             }
+        },
+        "taskCapabilityReference": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "privateKey", "publicKey"],
+            "properties": {
+                "name": {"type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"},
+                "privateKey": {"type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[-._A-Za-z0-9]+$"},
+                "publicKey": {"type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[-._A-Za-z0-9]+$"}
+            }
         }
     },
     "title": "orchestrator values",
@@ -40,7 +50,7 @@
             "required": [
                 "githubAppKey",
                 "managementServiceToken",
-                "supervisorServiceToken",
+                "taskCapability",
                 "openaiApiKey",
                 "coderApiKey",
                 "managementAdminPassword",
@@ -53,8 +63,8 @@
                 "managementServiceToken": {
                     "$ref": "#/definitions/secretReference"
                 },
-                "supervisorServiceToken": {
-                    "$ref": "#/definitions/secretReference"
+                "taskCapability": {
+                    "$ref": "#/definitions/taskCapabilityReference"
                 },
                 "openaiApiKey": {
                     "$ref": "#/definitions/secretReference"
@@ -462,7 +472,7 @@
                 },
                 "auth": {
                     "not": {},
-                    "description": "Set secretRefs.supervisorServiceToken to a pre-provisioned Secret."
+                    "description": "Supervisor-only task signing capability is configured by secretRefs.taskCapability."
                 },
                 "config": {
                     "type": "object",
@@ -1179,7 +1189,7 @@
                                 }
                             }
                         },
-                        "supervisorServiceToken": {
+                        "taskCapability": {
                             "properties": {
                                 "name": {
                                     "minLength": 1

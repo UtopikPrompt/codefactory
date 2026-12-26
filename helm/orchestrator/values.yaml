@@ -91,7 +91,6 @@ gateway:
     host: "codefactory.local"
     tlsTermination: internal
     tlsSecretName: "orchestrator-gateway-tls"
-  taskCredentialTtlSeconds: 86400
   taskJobTtlSecondsAfterFinished: 86400
   replicas: 1
   persistence:
@@ -161,14 +160,15 @@ management:
 
 # References to pre-provisioned Kubernetes Secrets. No secret values belong in Helm.
 secretRefs:
+  taskCapability:
+    name: codefactory-task-capability
+    privateKey: private-key.pem
+    publicKey: public-key.pem
   githubAppKey:
     name: codefactory-github-app-key
     key: private-key.pem
   managementServiceToken:
     name: codefactory-management-service
-    key: token
-  supervisorServiceToken:
-    name: codefactory-supervisor-auth
     key: token
   openaiApiKey:
     name: codefactory-openai-api-key
