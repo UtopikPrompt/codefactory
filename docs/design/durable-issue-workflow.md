@@ -1,7 +1,10 @@
 # Durable Issue Workflow
 
-**Status:** Current GitHub issue intake is implemented; the provider-neutral
-bidirectional event adapter described below is a target and is not implemented.
+**Status:** **CURRENT source, dirty/unreleasable:** GitHub Actions issue intake,
+gateway-owned SQLite v2, and supervisor-signed RS256 task capabilities are
+source-visible. They are not evidence of a live or released deployment.
+**TARGET/UNKNOWN:** the provider-neutral bidirectional event adapter and PR
+callback service described below are not implemented.
 
 This document distinguishes source-verified behavior from the target event
 architecture. It does not claim live runtime acceptance. The implementation
@@ -31,9 +34,9 @@ request**:
 4. Successful code work is published to a deterministic branch and pull
    request, and reviewers are requested according to configured reviewer
    policy. CodeFactory does not merge the pull request.
-5. Terminal `lifecycle: synced` means the current gateway credential-cleanup
-   operation completed. It does **not** mean GitHub labels or comments were
-   synchronized. The `Documentation` and `done` labels currently have only
+5. Gateway-owned v2 terminal state is `completed` or `failed`. There is no
+   per-task credential lifecycle, cleanup operation, or label/comment
+   synchronization. The `Documentation` and `done` labels currently have only
    the intake/role meanings above; there is no PR-comment or review-event
    callback into the workflow.
 
@@ -52,6 +55,8 @@ The target separates the source of events from the system that hosts code:
   forwarding CodeHost-originated PR-comment/review events back to CodeFactory.
   A provider adapter verifies and normalizes provider-specific input into a
   canonical event contract.
+- **`github-service`** is a **TARGET/UNKNOWN** provider-neutral name for the
+  adapter boundary, not an implemented component or route.
 - **CodeHost** is responsible for repository operations such as branch and PR
   creation. It may be the same product as EventProvider (for example, GitHub),
   but these are separate roles and must not be assumed to share an interface,
@@ -71,6 +76,8 @@ OIDC workflow remains the implemented intake path; the target does not silently
 replace it. Additional providers are a future extension. The eventual target
 must not retain legacy/compatibility paths or mock-mode implementations, but
 that is a target constraint, not a claim about current code.
+The PR callback route is separate from Actions intake, worker broker/result
+routes, and supervisor control-plane routes; its name and contract are **UNKNOWN**.
 
 ## Explicitly Open Decisions
 

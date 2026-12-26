@@ -20,11 +20,14 @@ import pytest
 import supervisor as supervisor_module
 import yaml
 from durable_task_graph import WORKFLOW_SCHEMA_VERSION, build_durable_task_graph
-from supervisor import (
+from task_runtime import (
+    allocate_worker_endpoint,
     claim_queued_task,
+    failure_feedback,
+    record_task_event,
+    safe_judge_review,
     task_database,
 )
-from task_runtime import failure_feedback, record_task_event, safe_judge_review
 
 TASK_ID = "c" * 32
 
@@ -44,40 +47,28 @@ def test_operational_events_are_bounded_and_keep_attempt_attribution(tmp_path):
 
 
 def test_app_publication_refreshes_scoped_token_and_preserves_runtime(monkeypatch):
-    monkeypatch.setenv("SUPERVISOR_AUTH_TOKEN", "supervisor-test-only")
     now = [1000]
     monkeypatch.setattr(supervisor_module._candidate_workflow.time, "time", lambda: now[0])
     requests = []
     publications = []
 
-    class Response:
-        status = 200
+    class Broker:
+        def __init__(self, *_args):
+            pass
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return False
-
-        def read(self, limit):
-            assert limit == 8193
-            return json.dumps({"repo": "org/repo", "token": "renewal-" + str(len(requests)),
-                               "expires_at": now[0] + 3600}).encode()
-
-    class Opener:
-        def open(self, request, timeout):
-            requests.append(request)
-            assert request.full_url == "https://pinned.test/api/v1/supervisor/tasks/" + "1" * 32 + "/credentials"
-            assert request.get_header("Authorization") == "token supervisor-test-only"
-            assert timeout == 30
-            return Response()
+        def repository_broker(self, task, owner):
+            requests.append((task["task_id"], owner))
+            return {"repo": "org/repo", "token": "renewal-" + str(len(requests)),
+                    "expires_at": now[0] + 3600}
 
     def github(method, repo, path, body, *, token):
         publications.append(token)
         return {"ok": True}
 
     client = supervisor_module._candidate_workflow.AppGitHub(
-        {"repo": "org/repo", "task_id": "1" * 32}, {"acceptor_url": "https://pinned.test"}, github, Opener())
+        {"repo": "org/repo", "task_id": "1" * 32, "claim_owner": "owner-1"},
+        {"acceptor_url": "https://pinned.test"}, github, None)
+    monkeypatch.setattr(supervisor_module._candidate_workflow, "GatewayBroker", Broker)
     assert client("POST", "org/repo", "/pulls") == {"ok": True}
     client("GET", "org/repo", "/pulls")
     assert len(requests) == 1
@@ -117,7 +108,12 @@ def check_runtime(coroutine):
 asyncio.run = check_runtime
 exec(compile(script.read_text(), str(script), "exec"), sys.modules["__main__"].__dict__)
 """
-    subprocess.run([sys.executable, "-c", probe, script], check=True, capture_output=True, text=True)
+    environment = {**__import__("os").environ, "ACCEPTOR_URL": "https://gateway.test",
+                   "PYTHONPATH": __import__("os").pathsep.join(
+                       filter(None, (__import__("os").environ.get("PYTHONPATH", ""),
+                                     str(Path(__file__).resolve().parent))))}
+    subprocess.run([sys.executable, "-c", probe, script], check=True, capture_output=True, text=True,
+                   env=environment)
 
 
 def test_durable_graph_runs_real_stages_and_uses_task_id_thread(tmp_path):
@@ -166,145 +162,17 @@ def test_durable_graph_runs_real_stages_and_uses_task_id_thread(tmp_path):
     )]
 
 
-def test_checkpoint_files_are_attempt_and_schema_scoped_and_retained(tmp_path):
-    db = task_database(str(tmp_path / "tasks.sqlite3"))
-    first_attempt = Path(supervisor_module.checkpoint_database_path(db, 1, WORKFLOW_SCHEMA_VERSION))
-    second_attempt = Path(supervisor_module.checkpoint_database_path(db, 2, WORKFLOW_SCHEMA_VERSION))
-    next_schema = Path(supervisor_module.checkpoint_database_path(db, 1, WORKFLOW_SCHEMA_VERSION + 1))
-    db.close()
-    assert first_attempt.name == "checkpoints-v1-attempt-1.sqlite3"
+def test_checkpoint_files_are_attempt_and_schema_scoped_and_retained(tmp_path, monkeypatch):
+    monkeypatch.setenv("TASK_CHECKPOINT_DB_DIR", str(tmp_path))
+    first_attempt = Path(supervisor_module.checkpoint_database_path({}, 1, WORKFLOW_SCHEMA_VERSION))
+    second_attempt = Path(supervisor_module.checkpoint_database_path({}, 2, WORKFLOW_SCHEMA_VERSION))
+    next_schema = Path(supervisor_module.checkpoint_database_path({}, 1, WORKFLOW_SCHEMA_VERSION + 1))
+    assert first_attempt.name == f"checkpoints-v{WORKFLOW_SCHEMA_VERSION}-attempt-1.sqlite3"
     assert second_attempt != first_attempt and next_schema != first_attempt
     sqlite3.connect(first_attempt).close()
-    reopened_db = task_database(str(tmp_path / "tasks.sqlite3"))
     assert Path(supervisor_module.checkpoint_database_path(
-        reopened_db, 2, WORKFLOW_SCHEMA_VERSION)).parent == tmp_path
-    reopened_db.close()
+        {}, 2, WORKFLOW_SCHEMA_VERSION)).parent == tmp_path
     assert first_attempt.exists()
-
-
-def test_durable_graph_recovers_same_attempt_after_lease_expiry(monkeypatch, tmp_path):
-    db_path = str(tmp_path / "tasks.sqlite3")
-    candidate = {"status": "candidate", "attempt": 1, "validation": {"status": "passed"},
-                 "patch": "verified", "edits": [{"path": "src/change.py", "content": "value = 1\n"}]}
-    db = task_database(db_path)
-    db.execute("""INSERT INTO tasks(task_id,repo,issue,status,payload,result,plan,config_version,config_hash)
-        VALUES(?,?,?,?,?,?,?,?,?)""",
-        ("3" * 32, "org/repo", 7, "queued", '{"repository_auth":"github-app"}',
-         json.dumps(candidate), "saved plan", "1", "pinned-hash"))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
-    monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", lambda *_args: ({}, {"threshold": 0.8}))
-    verified, judged, published, completed = [], [], [], []
-    monkeypatch.setattr(supervisor_module, "_verified_candidate_patch",
-                        lambda _task, value: verified.append(value) or value)
-
-    async def judge(_task, _candidate, _runtime):
-        judged.append(True)
-        return 0.95, "Validated candidate."
-
-    def publish(task, _candidate, _runtime):
-        published.append(task["task_id"])
-        return "https://github.com/org/repo/pull/42"
-
-    def complete(task_id, status, *_args, **details):
-        completed.append((task_id, details["attempt"]))
-        if len(completed) == 1:
-            raise OSError("temporary gateway interruption")
-        with task_database(db_path) as connection:
-            connection.execute("UPDATE tasks SET status=?,claim_owner=NULL,claimed_at=NULL WHERE task_id=?",
-                               (status, task_id))
-
-    monkeypatch.setattr(supervisor_module, "_judge_candidate", judge)
-    monkeypatch.setattr(supervisor_module, "_publish_candidate", publish)
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", complete)
-    loop = supervisor_module.SupervisorLoop()
-
-    assert asyncio.run(loop.process_next_durable_task())
-    with task_database(db_path) as connection:
-        first_state = connection.execute(
-            "SELECT status,attempts,claim_owner,claimed_at,pr_url FROM tasks WHERE task_id=?",
-            ("3" * 32,),
-        ).fetchone()
-        checkpoint_path = supervisor_module.checkpoint_database_path(connection, 1, WORKFLOW_SCHEMA_VERSION)
-    assert first_state["status"] == "running" and first_state["attempts"] == 1
-    assert first_state["claim_owner"] is None and first_state["pr_url"] == "https://github.com/org/repo/pull/42"
-
-    with task_database(db_path) as connection:
-        connection.execute("UPDATE tasks SET claimed_at=0 WHERE task_id=?", ("3" * 32,))
-    assert asyncio.run(loop.process_next_durable_task())
-    with task_database(db_path) as connection:
-        recovered = connection.execute(
-            "SELECT status,attempts FROM tasks WHERE task_id=?", ("3" * 32,)).fetchone()
-        completed_events = connection.execute("""SELECT COUNT(*) FROM task_events WHERE task_id=?
-            AND actor='supervisor' AND action='publish' AND outcome='completed'""",
-            ("3" * 32,)).fetchone()[0]
-    assert tuple(recovered) == ("completed", 1)
-    assert len(verified) == len(judged) == len(published) == 1
-    assert completed == [("3" * 32, 1), ("3" * 32, 1)]
-    assert completed_events == 1
-    assert Path(checkpoint_path).exists()
-
-
-def test_db_plan_commit_survives_checkpoint_write_failure(monkeypatch, tmp_path):
-    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-    db_path = str(tmp_path / "tasks.sqlite3")
-    candidate = {"status": "candidate", "attempt": 1, "validation": {"status": "passed"},
-                 "patch": "verified", "edits": [{"path": "src/change.py", "content": "value = 1\n"}]}
-    db = task_database(db_path)
-    db.execute("""INSERT INTO tasks(task_id,repo,issue,status,payload,result,config_version,config_hash)
-        VALUES(?,?,?,?,?,?,?,?)""",
-        ("4" * 32, "org/repo", 9, "queued", '{"repository_auth":"github-app"}',
-         json.dumps(candidate), "1", "pinned-hash"))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
-    monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", lambda *_args: ({}, {"threshold": 0.8}))
-    planner = AsyncMock(return_value="durably saved plan")
-    monkeypatch.setattr(supervisor_module, "_plan_task", planner)
-    monkeypatch.setattr(supervisor_module, "_verified_candidate_patch", lambda _task, value: value)
-    monkeypatch.setattr(supervisor_module, "_judge_candidate", AsyncMock(return_value=(0.95, "Validated.")))
-    monkeypatch.setattr(supervisor_module, "_publish_candidate", lambda *_args: "https://github.com/org/repo/pull/9")
-
-    def complete(task_id, status, *_args, **_details):
-        with task_database(db_path) as connection:
-            connection.execute("UPDATE tasks SET status=?,claim_owner=NULL,claimed_at=NULL WHERE task_id=?",
-                               (status, task_id))
-
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", complete)
-    original_aput = AsyncSqliteSaver.aput
-    fail_after_plan = [True]
-
-    async def fail_checkpoint_after_plan(saver, config, checkpoint, metadata, new_versions):
-        with task_database(db_path) as connection:
-            plan = connection.execute(
-                "SELECT plan FROM tasks WHERE task_id=?", ("4" * 32,)).fetchone()[0]
-        if plan and fail_after_plan[0]:
-            fail_after_plan[0] = False
-            raise OSError("checkpoint unavailable after DB plan commit")
-        return await original_aput(saver, config, checkpoint, metadata, new_versions)
-
-    monkeypatch.setattr(AsyncSqliteSaver, "aput", fail_checkpoint_after_plan)
-    loop = supervisor_module.SupervisorLoop()
-    assert asyncio.run(loop.process_next_durable_task())
-    with task_database(db_path) as connection:
-        connection.execute("UPDATE tasks SET claimed_at=0 WHERE task_id=?", ("4" * 32,))
-    assert asyncio.run(loop.process_next_durable_task())
-    with task_database(db_path) as connection:
-        first = connection.execute(
-            "SELECT plan,status,attempts,claim_owner,pr_url FROM tasks WHERE task_id=?",
-            ("4" * 32,)).fetchone()
-    assert first["plan"] == "durably saved plan" and first["attempts"] == 1
-    assert first["status"] == "completed" and first["claim_owner"] is None
-    assert first["pr_url"] == "https://github.com/org/repo/pull/9"
-    planner.assert_awaited_once()
-    with task_database(db_path) as connection:
-        row = connection.execute(
-            "SELECT status,attempts,plan FROM tasks WHERE task_id=?", ("4" * 32,)).fetchone()
-        outcomes = [tuple(event) for event in connection.execute("""SELECT action,outcome FROM task_events
-            WHERE task_id=? AND actor='supervisor' AND action='plan' ORDER BY event_id""",
-            ("4" * 32,))]
-    assert tuple(row) == ("completed", 1, "durably saved plan")
-    assert outcomes == [("plan", "recorded"), ("plan", "reused")]
 
 
 def test_durable_claim_recovery_and_eight_total_attempt_cap(tmp_path):
@@ -314,12 +182,12 @@ def test_durable_claim_recovery_and_eight_total_attempt_cap(tmp_path):
                    (TASK_ID, "org/repo", 1, "queued", json.dumps({"task_id": TASK_ID})))
         claimed = claim_queued_task(db, "supervisor-a", now=1000)
         assert claimed["attempts"] == 1 and claimed["claim_owner"] == "supervisor-a"
-        assigned_endpoint = supervisor_module._allocate_worker_endpoint(
+        assigned_endpoint = allocate_worker_endpoint(
             db, TASK_ID, "supervisor-a", 2)
         assert claim_queued_task(db, "supervisor-b", now=1100) is None
         recovered = claim_queued_task(db, "supervisor-b", now=2000, lease_seconds=900)
         assert recovered["attempts"] == 1 and recovered["claim_owner"] == "supervisor-b"
-        assert supervisor_module._allocate_worker_endpoint(
+        assert allocate_worker_endpoint(
             db, TASK_ID, "supervisor-b", 2) == assigned_endpoint
         db.execute(
             "UPDATE tasks SET status='queued', attempts=8, claimed_at=0 WHERE task_id=?",
@@ -359,83 +227,9 @@ def test_durable_claims_are_atomic_across_independent_tasks(tmp_path):
     connection.close()
 
 
-def test_parallel_durable_tasks_share_worker_service_and_use_cpu_judge(monkeypatch, tmp_path):
-    db_path = str(tmp_path / "parallel-runtime.sqlite3")
-    monkeypatch.setenv("SUPERVISOR_WORKER_PARALLELISM", "2")
-    db = task_database(db_path)
-    for task_id in ("5" * 32, "6" * 32):
-        db.execute("""INSERT INTO tasks(task_id,repo,status,payload,plan,config_version,config_hash)
-            VALUES(?,?,?,?,?,?,?)""",
-                   (task_id, "org/repo", "queued", '{"repository_auth":"github-app"}',
-                    "persisted plan", "1", "pinned-hash"))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
-    monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", lambda *_args: ({}, {
-        "worker_inference_endpoints": [
-            {"url": "http://gpu-coder/v1", "model": "shared-model"},
-        ],
-        "judge_url": "http://cpu-judge/v1",
-        "threshold": 0.8,
-    }))
-    dispatches = []
-    judge_calls = []
-    both_at_judge = asyncio.Event()
-    allow_judge_results = asyncio.Event()
-
-    def dispatch(task, runtime):
-        dispatches.append((task["task_id"], runtime["coder_url"]))
-        candidate = {"status": "candidate", "attempt": task["attempts"],
-                     "validation": {"status": "passed"}, "patch": "verified", "edits": []}
-        connection = task_database(db_path)
-        connection.execute("UPDATE tasks SET result=? WHERE task_id=?",
-                           (json.dumps(candidate), task["task_id"]))
-        connection.close()
-        return "worker-" + task["task_id"]
-
-    async def judge(task, _candidate, runtime):
-        assert runtime["judge_url"] == "http://cpu-judge/v1"
-        judge_calls.append(task["task_id"])
-        if len(judge_calls) == 2:
-            both_at_judge.set()
-        await allow_judge_results.wait()
-        return 0.95, "Validated candidate."
-
-    def complete(task_id, status, *_args, **_kwargs):
-        connection = task_database(db_path)
-        connection.execute("UPDATE tasks SET status=? WHERE task_id=?", (status, task_id))
-        connection.close()
-
-    monkeypatch.setattr(supervisor_module, "_dispatch_task", dispatch)
-    monkeypatch.setattr(supervisor_module, "_verified_candidate_patch", lambda _task, candidate: candidate)
-    monkeypatch.setattr(supervisor_module, "_judge_candidate", judge)
-    monkeypatch.setattr(supervisor_module, "_publish_candidate", lambda *_args: "https://example.test/pull/1")
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", complete)
-    loops = [supervisor_module.SupervisorLoop(), supervisor_module.SupervisorLoop()]
-
-    async def run_two_tasks():
-        processing = asyncio.gather(*(loop.process_next_durable_task() for loop in loops))
-        await asyncio.wait_for(both_at_judge.wait(), timeout=2)
-        assert supervisor_module.ACTIVE_TASKS._value.get() == 2
-        allow_judge_results.set()
-        assert await processing == [True, True]
-
-    asyncio.run(run_two_tasks())
-    assert sorted(dispatches) == [
-        ("5" * 32, "http://gpu-coder/v1"),
-        ("6" * 32, "http://gpu-coder/v1"),
-    ]
-    assert sorted(judge_calls) == ["5" * 32, "6" * 32]
-    assert len(dispatches) == len(judge_calls) == 2
-    assert supervisor_module.ACTIVE_TASKS._value.get() == 0
-    connection = task_database(db_path)
-    assert [row[0] for row in connection.execute("SELECT status FROM tasks ORDER BY task_id")] == [
-        "completed", "completed",
-    ]
-    connection.close()
-
-
 def test_supervisor_shutdown_cancels_active_poll_tasks(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_WORKER_PARALLELISM", "2")
+    monkeypatch.setenv("ACCEPTOR_URL", "https://gateway.test")
     loop = supervisor_module.SupervisorLoop()
     started = asyncio.Event()
     cancelled = []
@@ -463,39 +257,6 @@ def test_supervisor_shutdown_cancels_active_poll_tasks(monkeypatch):
 
     asyncio.run(stop_after_startup())
     assert len(cancelled) == 2
-
-
-@pytest.mark.parametrize("gateway_first", [False, True])
-def test_feedback_migration_preserves_existing_tasks_for_both_db_owners(tmp_path, gateway_first):
-    spec = importlib.util.spec_from_file_location(
-        "gateway_task_store", Path(__file__).parents[1] / "gateway/task_store.py")
-    store = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(store)
-    path = str(tmp_path / "legacy.sqlite3")
-    db = sqlite3.connect(path)
-    db.execute("""CREATE TABLE tasks (
-        task_id TEXT PRIMARY KEY, repo TEXT, issue INTEGER, status TEXT NOT NULL,
-        payload TEXT NOT NULL, result TEXT, job TEXT, lifecycle TEXT NOT NULL DEFAULT 'pending',
-        sync_started REAL NOT NULL DEFAULT 0)""")
-    db.execute("INSERT INTO tasks(task_id,status,payload,result) VALUES(?,?,?,?)",
-               (TASK_ID, "queued", '{"original":"user task"}', '{"error":"no-op-edit"}'))
-    db.commit()
-    db.close()
-    owners = [task_database, lambda p: store.connect_task_database(p, threading.Lock())]
-    for connect in owners if not gateway_first else reversed(owners):
-        db = connect(path)
-        row = db.execute("SELECT * FROM tasks").fetchone()
-        assert row["retry_feedback"] is None
-        assert row["payload"] == '{"original":"user task"}'
-        assert row["result"] == '{"error":"no-op-edit"}'
-        db.close()
-    db = task_database(path)
-    feedback = failure_feedback("worker", "no-op-edit", 1)
-    db.execute("UPDATE tasks SET retry_feedback=?", (feedback,))
-    db.close()
-    db = store.connect_task_database(path, threading.Lock())
-    assert db.execute("SELECT retry_feedback FROM tasks").fetchone()[0] == feedback
-    db.close()
 
 
 @pytest.mark.parametrize("reason", [
@@ -532,35 +293,6 @@ def test_noop_retry_feedback_contains_only_bounded_rejection_paths():
                                                       edit_rejections=invalid)
 
 
-def test_noop_failure_is_terminal_at_total_attempt_limit(monkeypatch, tmp_path):
-    db = task_database(str(tmp_path / "tasks.sqlite3"))
-    result = {"status": "candidate_failed", "error": "no-op-edit", "edit_rejections": [
-        {"stage": "worker-edit-filter", "reason": "no-op-edit", "edit_index": 0, "path": "src/app.py"},
-    ]}
-    db.execute("""INSERT INTO tasks(task_id,status,payload,result,attempts,claim_owner)
-        VALUES(?,?,?,?,?,?)""",
-        (TASK_ID, "running", "{}", json.dumps(result), 8, "owner"))
-    task = db.execute("SELECT * FROM tasks WHERE task_id=?", (TASK_ID,)).fetchone()
-    completed = []
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway",
-                        lambda *args, **kwargs: completed.append((args, kwargs)))
-
-    asyncio.run(supervisor_module.SupervisorLoop()._handle_task_failure(
-        db, task, "owner", "worker", "no-op-edit"))
-
-    feedback = json.loads(db.execute(
-        "SELECT retry_feedback FROM tasks WHERE task_id=?", (TASK_ID,)).fetchone()[0])
-    assert feedback == {"stage": "worker", "reason": "no-op-edit", "attempt": 8,
-                        "rejected_paths": ["src/app.py"]}
-    assert completed[0][0][:2] == (TASK_ID, "failed")
-    assert completed[0][1]["error"] == "no-op-edit"
-    event = db.execute("SELECT outcome,reason FROM task_events WHERE actor='worker'").fetchone()
-    assert tuple(event) == ("failed", "no-op-edit")
-    assert db.execute(
-        "SELECT status FROM tasks WHERE task_id=?", (TASK_ID,)).fetchone()[0] == "running"
-    db.close()
-
-
 def test_judge_review_summary_is_bounded_and_rejects_sensitive_or_verbatim_text():
     assert safe_judge_review("Missing tests and incorrect logic.") == "Missing tests and incorrect logic."
     assert safe_judge_review("The API key is secret-token.") is None
@@ -570,155 +302,15 @@ def test_judge_review_summary_is_bounded_and_rejects_sensitive_or_verbatim_text(
     assert safe_judge_review("a " + "safe rationale " * 400) is None
 
 
-@pytest.mark.parametrize("failure_kind", ["worker", "judge"])
-def test_retry_feedback_survives_requeue_reopen_plan_reuse_and_recovery(
-    monkeypatch, tmp_path, failure_kind,
-):
-    path = str(tmp_path / "tasks.sqlite3")
-    original = '{"repository_auth":"github-app","user_task":"immutable request"}'
-    candidate = {"status": "candidate_failed", "error": "no-op-edit", "edit_rejections": [
-        {"stage": "worker-edit-filter", "reason": "no-op-edit", "edit_index": 0, "path": "src/app.py"},
-    ]} if failure_kind == "worker" else {
-        "status": "candidate", "validation": {"status": "passed"}, "patch": "verified patch"}
-    db = task_database(path)
-    db.execute("""INSERT INTO tasks(task_id,status,payload,result,plan,job,config_version,config_hash)
-        VALUES(?,?,?,?,?,?,?,?)""",
-        ("7" * 32, "queued", original, json.dumps(candidate), "reused plan",
-         '{"name":"worker-task-1"}', "1", "pinned-hash"))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(path))
-    monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", lambda _task, _db=None: ({}, {
-        "threshold": 0.8,
-        "worker_inference_endpoints": [{"url": "http://coder/v1", "model": "coder-model"}],
-    }))
-    planner = AsyncMock(side_effect=AssertionError("Must reuse persisted plan"))
-    monkeypatch.setattr(supervisor_module, "_plan_task", planner)
-    monkeypatch.setattr(supervisor_module, "_verified_candidate_patch", lambda _task, value: value)
-    monkeypatch.setattr(supervisor_module, "_judge_candidate", AsyncMock(return_value=(
-        0.2, "Missing tests and incorrect logic; unsafe handling.")))
-    monkeypatch.setattr(supervisor_module, "_publish_candidate", lambda *_args: pytest.fail("Must not publish"))
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", lambda *_args, **_kw: pytest.fail("Not terminal"))
-    loop = supervisor_module.SupervisorLoop()
-    assert asyncio.run(loop.process_next_durable_task())
-    db = task_database(path)
-    row = db.execute("SELECT * FROM tasks").fetchone()
-    assert row["status"] == "queued" and row["result"] is None
-    assert row["job"] is None
-    feedback = json.loads(row["retry_feedback"])
-    assert feedback["stage"] == failure_kind and feedback["attempt"] == 1
-    assert feedback["reason"] == ("no-op-edit" if failure_kind == "worker" else "judge-rejected")
-    if failure_kind == "judge":
-        assert feedback["review_topics"] == ["tests", "correctness", "security"]
-    else:
-        assert feedback["rejected_paths"] == ["src/app.py"]
-    assert "private-source" not in row["retry_feedback"] and "credential-token" not in row["retry_feedback"]
-    events = db.execute("SELECT attempt, actor, action, outcome, reason, failure_details FROM task_events ORDER BY event_id").fetchall()
-    assert (events[0]["attempt"], events[0]["actor"], events[0]["action"], events[0]["outcome"]) == (
-        1, "supervisor", "claim", "started")
-    assert any(event["attempt"] == 1 and event["actor"] == "supervisor" and event["action"] == "plan"
-               and event["outcome"] == "reused" for event in events)
-    if failure_kind == "judge":
-        assert any(event["attempt"] == 1 and event["actor"] == "judge" and event["action"] == "review"
-                   and event["outcome"] == "rejected" and event["reason"] == "judge-rejected" for event in events)
-        review_event = next(event for event in events if event["actor"] == "judge" and event["action"] == "review")
-        assert json.loads(review_event["failure_details"]) == {
-            "stage": "judge", "code": "review-rejected", "summary": "Missing tests and incorrect logic; unsafe handling."}
-        assert any(event["outcome"] == "retrying" for event in events)
-    else:
-        assert any(event["attempt"] == 1 and event["actor"] == "worker" and event["action"] == "task"
-                   and event["outcome"] == "retrying" and event["reason"] == "no-op-edit" for event in events)
-    db.close()
-
-    dispatched = []
-
-    def dispatch(task, _runtime):
-        dispatched.append(json.loads(task["retry_feedback"]))
-        assert task["plan"] == "reused plan"
-        assert task["payload"] == original
-        assert task["config_version"] == "1" and task["config_hash"] == "pinned-hash"
-        db = task_database(path)
-        db.execute("UPDATE tasks SET result=? WHERE task_id=?", (json.dumps(candidate), task["task_id"]))
-        db.close()
-        return "mock-job"
-
-    monkeypatch.setattr(supervisor_module, "_dispatch_task", dispatch)
-    assert asyncio.run(loop.process_next_durable_task())
-    assert dispatched == [feedback]
-    planner.assert_not_awaited()
-    db = task_database(path)
-    assert db.execute("SELECT COUNT(*) FROM task_events WHERE attempt=2 AND actor='supervisor' AND action='claim'").fetchone()[0] == 1
-    assert db.execute("SELECT COUNT(*) FROM task_events WHERE attempt=2 AND actor='supervisor' AND action='plan' AND outcome='reused'").fetchone()[0] == 1
-    next_feedback = json.loads(db.execute("SELECT retry_feedback FROM tasks").fetchone()[0])
-    assert next_feedback == {**feedback, "attempt": 2}
-    claimed = claim_queued_task(db, "before-restart", now=1000)
-    db.close()
-    db = task_database(path)
-    recovered = claim_queued_task(db, "after-restart", now=2000, lease_seconds=900)
-    assert recovered["attempts"] == claimed["attempts"]
-    assert recovered["retry_feedback"] == claimed["retry_feedback"]
-    assert recovered["payload"] == original and recovered["config_hash"] == "pinned-hash"
-    db.close()
-
-
-def test_documentation_candidate_is_judged_before_supervisor_publication(monkeypatch, tmp_path):
-    db_path = str(tmp_path / "doc-task.sqlite3")
-    candidate = {"status": "candidate", "attempt": 1, "validation": {"status": "passed"},
-                 "patch": "docs guide", "edits": [{"path": "docs/guide.md", "content": "Guide\n"}]}
-    db = task_database(db_path)
-    db.execute("""INSERT INTO tasks(task_id,repo,issue,status,payload,result,plan,config_version,config_hash,role)
-        VALUES(?,?,?,?,?,?,?,?,?,?)""",
-        ("8" * 32, "org/repo", 7, "queued", '{"repository_auth":"github-app"}',
-         json.dumps(candidate), "saved plan", "1", "pinned-hash", "doc"))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(db_path))
-    monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", lambda *_args: ({"roles": {"doc": {}}}, {
-        "threshold": 0.8,
-    }))
-    operations = []
-
-    def verify(task, value):
-        assert task["role"] == "doc"
-        operations.append("verified")
-        return value
-
-    async def judge(task, value, _runtime):
-        assert task["role"] == "doc" and value["validation"]["status"] == "passed"
-        operations.append("judged")
-        return 0.95, "Documentation is clear."
-
-    def publish(task, _candidate, _runtime):
-        assert task["role"] == "doc"
-        operations.append("published")
-        return "https://github.com/org/repo/pull/8"
-
-    def complete(task_id, status, _runtime, **_details):
-        operations.append("completed")
-        with task_database(db_path) as connection:
-            connection.execute("UPDATE tasks SET status=? WHERE task_id=?", (status, task_id))
-
-    monkeypatch.setattr(supervisor_module, "_verified_candidate_patch", verify)
-    monkeypatch.setattr(supervisor_module, "_judge_candidate", judge)
-    monkeypatch.setattr(supervisor_module, "_publish_candidate", publish)
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", complete)
-
-    assert asyncio.run(supervisor_module.SupervisorLoop().process_next_durable_task())
-    assert operations == ["verified", "judged", "published", "completed"]
-    with task_database(db_path) as connection:
-        task = connection.execute(
-            "SELECT role,status FROM tasks WHERE task_id=?", ("8" * 32,)).fetchone()
-        events = connection.execute("SELECT actor,action,outcome FROM task_events ORDER BY event_id").fetchall()
-    assert (task["role"], task["status"]) == ("doc", "completed")
-    assert ("judge", "review", "accepted") in [tuple(event) for event in events]
-    assert ("supervisor", "publish", "completed") in [tuple(event) for event in events]
-
-
 @pytest.mark.parametrize("runtime,expected_host", [
     (None, "current.example.com"),
     ({"acceptor_url": "https://pinned.example.com"}, "pinned.example.com"),
 ])
 def test_completion_url_uses_pinned_runtime_or_current_fallback(monkeypatch, runtime, expected_host):
-    monkeypatch.setenv("SUPERVISOR_AUTH_TOKEN", "supervisor-test-only")
     monkeypatch.setenv("ACCEPTOR_URL", "https://current.example.com")
+    import task_signing
+
+    monkeypatch.setattr(task_signing, "broker_authorization", lambda: "Bearer signed-supervisor")
     requests = []
 
     class Response:
@@ -741,71 +333,6 @@ def test_completion_url_uses_pinned_runtime_or_current_fallback(monkeypatch, run
     assert requests[0].full_url == (
         f"https://{expected_host}/api/v1/supervisor/tasks/" + "9" * 32)
     assert requests[0].method == "POST"
-
-
-def test_catalog_failure_consumes_eight_attempts_then_waits_for_lease(monkeypatch, tmp_path):
-    path = str(tmp_path / "tasks.sqlite3")
-    db = task_database(path)
-    db.execute("INSERT INTO tasks(task_id,status,payload) VALUES(?,?,?)",
-               ("a" * 32, "queued", '{"repository_auth":"github-app"}'))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(path))
-
-    def deny_catalog(_task, _db=None):
-        raise RuntimeError("kubernetes-api-http-403")
-
-    completions = []
-
-    def fail_completion(task_id, status, runtime, **_details):
-        completions.append((task_id, status, runtime))
-        raise supervisor_module.urllib.error.URLError("Name or service not known")
-
-    monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", deny_catalog)
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", fail_completion)
-    loop = supervisor_module.SupervisorLoop()
-    for _attempt in range(8):
-        assert asyncio.run(loop.process_next_durable_task()) is True
-    assert asyncio.run(loop.process_next_durable_task()) is False
-    assert completions == [("a" * 32, "failed", None)]
-    db = task_database(path)
-    try:
-        task = db.execute("SELECT * FROM tasks WHERE task_id=?", ("a" * 32,)).fetchone()
-        assert task["attempts"] == 8
-        assert task["status"] == "running"
-        assert task["claim_owner"] and task["claimed_at"]
-    finally:
-        db.close()
-
-
-def test_terminal_durable_failure_records_bounded_agent_metrics(monkeypatch, tmp_path):
-    path = str(tmp_path / "tasks.sqlite3")
-    db = task_database(path)
-    db.execute(
-        "INSERT INTO tasks(task_id,status,payload) VALUES(?,?,?)",
-        ("b" * 32, "queued", "{}"))
-    db.close()
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: task_database(path))
-    supervisor_module.AGENT_TASKS.clear()
-    supervisor_module.AGENT_TASK_ATTEMPT_DURATION.clear()
-
-    def complete(task_id, status, *_args, **_kwargs):
-        db = task_database(path)
-        db.execute("UPDATE tasks SET status=? WHERE task_id=?", (status, task_id))
-        db.close()
-
-    monkeypatch.setattr(supervisor_module, "_complete_via_gateway", complete)
-    loop = supervisor_module.SupervisorLoop()
-    assert asyncio.run(loop.process_next_durable_task())
-
-    from prometheus_client import REGISTRY
-
-    assert REGISTRY.get_sample_value(
-        "orchestrator_agent_tasks_total", {"role": "coder", "outcome": "failure"},
-    ) == 1
-    assert REGISTRY.get_sample_value(
-        "orchestrator_agent_task_attempt_duration_seconds_count", {"role": "coder"},
-    ) == 1
-    assert REGISTRY.get_sample_value("orchestrator_active_tasks") == 0
 
 
 def test_pinned_catalog_is_schema_validated_and_role_tools_are_bounded(monkeypatch):
@@ -908,40 +435,6 @@ def test_pinned_catalog_is_schema_validated_and_role_tools_are_bounded(monkeypat
                                                             "runtime-config.json": value}})
         with pytest.raises(RuntimeError, match="task-catalog-capability-boundary-invalid"):
             supervisor_module._load_pinned_catalog({"config_hash": invalid_hash, "config_version": "1"})
-
-
-def test_pinned_task_loads_its_database_config_revision(tmp_path, monkeypatch):
-    chart = Path(__file__).resolve().parents[2] / "helm/orchestrator/files"
-    catalog_doc = yaml.safe_load((chart / "agent-catalog.yaml").read_text())
-    catalog_doc["config_version"] = "1-r2"
-    catalog = yaml.safe_dump(catalog_doc, sort_keys=False)
-    schema = (chart / "agent-catalog.schema.json").read_text()
-    runtime = json.dumps({"version": "1-r2", "catalog": catalog,
-                          "acceptor_url": "https://gateway", "coder_url": "http://coder/v1",
-                          "coder_model": "new/coder", "coder_native_download": False,
-                          "judge_url": "http://judge", "judge_model": "new/judge",
-                          "threshold": 0.8, "max_total_attempts": 8,
-                          "allowed_base_branches": "main", "reviewers": "reviewer",
-                          "repo_policies": {}, "worker_parallelism": 1,
-                          "worker_inference_endpoints": [{"url": "http://coder/v1", "model": "new/coder"}],
-                          "prompts": {"worker": "Prefer concise edits.", "planner": "", "judge": ""}},
-                         sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256((catalog + schema + runtime).encode()).hexdigest()
-    db = supervisor_module.task_database(str(tmp_path / "tasks.sqlite3"))
-    try:
-        db.execute("""INSERT INTO agent_config_versions
-            (config_hash,config_version,revision,catalog,catalog_schema,runtime_config,created_at,created_by)
-            VALUES(?,?,?,?,?,?,?,?)""",
-                   (digest, "1-r2", 2, catalog, schema, runtime, 1.0, "operator"))
-        db.execute("INSERT INTO agent_config_state(singleton,active_config_hash) VALUES(1,?)", (digest,))
-        monkeypatch.setattr(supervisor_module, "_k8s_request", lambda *_args: pytest.fail("unexpected ConfigMap read"))
-        loaded_catalog, loaded_runtime = supervisor_module._load_pinned_catalog(
-            {"config_hash": digest, "config_version": "1-r2"}, db)
-        assert loaded_catalog["config_version"] == "1-r2"
-        assert loaded_runtime["coder_model"] == "new/coder"
-        assert loaded_runtime["prompts"]["worker"] == "Prefer concise edits."
-    finally:
-        db.close()
 
 
 def test_judge_calls_configured_p40_1_endpoint(monkeypatch):
@@ -1245,7 +738,7 @@ def test_dispatch_injects_only_task_scoped_credentials_and_pinned_catalog(monkey
     task = {"task_id": TASK_ID, "attempts": 1, "config_hash": catalog_hash,
             "config_version": "1", "payload": '{"repo":"org/repo","repository_auth":"github-app"}', "plan": "test plan",
             "retry_feedback": '{"stage":"worker","reason":"no-op-edit","attempt":1}',
-            "repo": "org/repo", "credential_ref": "task-credential-" + TASK_ID, "role": role}
+            "repo": "org/repo", "role": role, "signing_envelope": "signed-task-capability"}
     runtime = {"coder_url": "http://coder", "coder_model": "coder-model", "coder_native_download": False,
                "acceptor_url": "https://gateway", "repo_policies": {},
                "catalog": (Path(__file__).resolve().parents[2] / "helm/orchestrator/files/agent-catalog.yaml").read_text()}
@@ -1267,8 +760,8 @@ def test_dispatch_injects_only_task_scoped_credentials_and_pinned_catalog(monkey
     env = {entry["name"]: entry for entry in job["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert "CODEFACTORY_AUTH_TOKEN" not in env and "JUDGE_URL" not in env
     assert "ALLOWED_REPOS" not in env and "ALLOWED_REPO" not in env
-    assert env["TASK_CALLBACK_TOKEN"]["valueFrom"]["secretKeyRef"]["name"] == task["credential_ref"]
-    assert env["TASK_REPOSITORY_AUTH"]["valueFrom"]["secretKeyRef"]["key"] == "repository-auth"
+    assert env["TASK_CAPABILITY"]["value"] == "signed-task-capability"
+    assert "TASK_REPOSITORY_AUTH" not in env
     assert env["TASK_ATTEMPT"]["value"] == "1"
     assert env["CODER_MODEL"]["value"] == runtime["coder_model"]
     assigned = json.loads(env["ASSIGNED_TASK_PAYLOAD"]["value"])

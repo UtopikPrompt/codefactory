@@ -1,5 +1,9 @@
 # Quick Setup: Add a New Repository
 
+**Documentation status:** **CURRENT** describes dirty, unreleasable source only;
+**TARGET** is a future contract; **UNKNOWN** means this update has no live-runtime
+evidence. A released image or deployment is not implied.
+
 **TL;DR:** Register selected repositories in GitHub App policy; source workflows submit with Actions OIDC.
 The workflow below only sends metadata; an HTTP 202 is not proof of implementation.
 Follow [credential separation and migration](credential-separation.md) before rollout.
@@ -15,11 +19,12 @@ Gateway validation assigns role `doc` when the issue has a `Documentation` label
 (case-insensitive), otherwise `coder`; callers cannot select the role. These are
 the current label semantics, not label synchronization.
 
-The current terminal `lifecycle: synced` status means credential cleanup completed.
-It does not mean GitHub labels or comments were synchronized. The current path has
+**CURRENT:** task terminal state is the task DB `completed` or `failed` status.
+There is no `synced` lifecycle or credential-cleanup phase. The current path has
 no provider-neutral event adapter and does not process PR-comment or review-event
-callbacks. The proposed bidirectional EventProvider/CodeHost flow, including its
-open decisions, is documented in [Durable Issue Workflow](../design/durable-issue-workflow.md).
+callbacks. **TARGET/UNKNOWN:** a provider-neutral `github-service` boundary and
+separate PR callback route remain unimplemented. The open target is documented in
+[Durable Issue Workflow](../design/durable-issue-workflow.md).
 This source documentation does not establish a live issue-to-PR runtime run.
 
 ### Required Configuration
@@ -74,9 +79,10 @@ Leave `repoPolicies: {}` for automatic discovery across policy-authorized reposi
 The corresponding worker environment variables are `TASK_REPO_POLICIES`
 (JSON map), `CODER_URL`, `CODER_MODEL`, `JUDGE_URL`, `JUDGE_MODEL`, and
 `JUDGE_ACCEPT_THRESHOLD` (0.8 through 1). Coder URL defaults in Helm to the judge URL;
-the coder model uses `supervisor.config.coder-model`. `TASK_REPOSITORY_AUTH`
-identifies the App broker capability from the assigned task Secret; the worker
-renews read-only installation tokens through its callback credential.
+the coder model uses `supervisor.config.coder-model`. The worker receives
+`TASK_CAPABILITY`, an RS256
+task/attempt-bound envelope signed by the supervisor, and renews read-only
+installation tokens through `/api/v1/tasks/{task_id}/broker`.
 `credentials.models.openaiApiKey` remains separate. Never include credentials in
 URLs, policy, issue text, or repository context.
 Use repository-scoped GitHub permissions for contents, pull requests, and issues.
@@ -114,19 +120,23 @@ POST /api/v1/tasks/3f6c8e2a4d9b4f7ca1e5067b92d8c401
 
 Task lookup requires the management service credential; Actions intake and retry
 require `Authorization: Bearer <verified-actions-oidc-jwt>`. Management intake uses
-its separate service credential and an authorized repository identity. Callbacks
-require their assigned task token and matching repository identity. Exact opaque
+its separate service credential and an authorized repository identity. Worker
+broker/result requests use the supervisor-signed task capability and matching
+task, repository, issue, and attempt binding. Exact opaque
 task identifiers do not alias issue numbers or repository-qualified issue lookups.
 GET returns the recorded `queued`, `running`, `completed`, or `failed` state, stored
-result, Job metadata, and lifecycle sync status. `running` means dispatched, not a
-verified Kubernetes pod phase. A report must contain matching `task_id`, `repo`,
-`issue_number`, and terminal `status`; successful issue-only reports also need a nonempty
-patch and same-repository `pr_url`. Reports also require the assigned `X-Task-Token`
-callback header. Reports return 200 only after persistence. The
-worker retries delivery three times and exits unsuccessfully if persistence is not
+result and Job metadata. `running` means dispatched, not a
+verified Kubernetes pod phase. A worker candidate result must contain matching
+`task_id`, `repo`, issue number, attempt, and `candidate` or `candidate_failed`
+status. A successful candidate needs a nonempty patch. The supervisor separately
+reports terminal `completed` or `failed` through the signed supervisor route;
+completion also requires a same-repository human-review PR. Worker reports use
+the sealed Bearer task capability through the result route. Reports return 200
+only after persistence. The worker retries delivery and exits unsuccessfully if persistence is not
 acknowledged; an old generic 202 response is not treated as success.
 
-SQLite uses `TASK_DB_PATH` (default `/data/tasks/tasks.sqlite3`), `journal_mode=DELETE`,
+SQLite v2 uses `TASK_DB_PATH` (chart path `/data/tasks/tasks-v2.sqlite3`),
+`journal_mode=DELETE`,
 and transactional claims. Helm mounts a ReadWriteOnce PVC and uses one gateway replica
 with Recreate; use local/block-backed storage with SQLite-compatible locking, not an
 unsuitable shared network filesystem. Follow the [safe SQLite backup procedure](multi-repository-migration-plan.md#secrets-state-and-cutover-procedure).
@@ -138,20 +148,17 @@ This version does not provide automatic new attempts after an issue is reopened.
 Use the workflow's manual `retry_task_id` action for an intentional new attempt,
 as described in [task lifecycle](credential-separation.md#task-lifecycle).
 
-Terminal results are persisted before the gateway attempts task-credential cleanup.
-The lifecycle operation records cleanup progress and sets `lifecycle: synced` when
-cleanup succeeds; it does not update GitHub labels or comments. If cleanup is still
-pending, the recorded task result remains available and an authorized
-`POST /api/v1/tasks/{task_id}/sync` with JSON `{}` retries the cleanup operation.
-There is no background lifecycle reconciler: pending cleanup requires an explicit
-retry. Expiry, revocation, cleanup retries, and partial-restore ownership are
-described in the migration guide.
+Terminal worker and supervisor results are persisted directly in gateway-owned
+task-state v2. There is no post-result credential cleanup or label/comment
+projection. The task capability expires by JWT lifetime, while GitHub installation
+tokens retain GitHub's independent expiry. Partial-restore ownership and v2 DB
+replacement are described in the migration guide.
 
-Dispatch failures return 500 and persist failure, never false acceptance. A process
-crash between recording queued intent and completing dispatch can leave `queued`;
-replay returns 503 rather than risking two workers. A worker killed before reporting
-can leave `running`. These cases require operator reconciliation against Jobs; there
-is no cluster Job watcher or automatic state reset in this bounded version.
+Supervisor dispatch failures follow the signed transition and terminal-result path;
+the supervisor owns Job creation, not intake. A worker killed before reporting
+can leave a claim running until a later claim/lease reconciliation. These cases
+require operator reconciliation against Jobs; there is no cluster Job watcher in
+this bounded version.
 
 ### Bounds And Publication
 
@@ -167,8 +174,10 @@ editable paths are allowed.
 Empty, whitespace-only, unchanged, malformed, or partial edits cannot succeed.
 
 Only validation success and a finite judge score meeting the threshold authorize GitHub
-code writes. Heuristic no-key review remains available for legacy explicit-edit jobs,
-but cannot authorize issue-only publication. The pipeline creates a deterministic
+code writes. Explicit `files`/`edits`/`changes` jobs can return an unvalidated
+candidate from an isolated workspace, but supervisor judging requires passed
+validation and an `OPENAI_API_KEY`; an unvalidated candidate cannot be reviewed or
+published. The pipeline creates a deterministic
 `codefactory/<task-id>` branch using the current 32-character lowercase-hex task ID.
 It reuses the branch only when its tree matches the candidate; a conflict fails. An
 existing PR must be open and target the expected base branch, and its body includes
@@ -215,7 +224,7 @@ setup, verify that `githubAuth.audience` matches the workflow audience exactly.
 The workflow appends `/api/v1/tasks/spawn` to the HTTPS base URL.
 No source PAT, shared gateway token, or auth-mode variable is supported.
 Missing OIDC setup fails closed.
-Do not print request headers or dump task Secrets. Existing PAT tasks and stale
+Do not print request headers or dump Kubernetes Secrets. Existing PAT tasks and stale
 private values require separate operator reconciliation before rollout.
 
 ---
@@ -235,12 +244,12 @@ An accepted response has this shape (the ID is opaque):
 {"task_id":"3f6c8e2a4d9b4f7ca1e5067b92d8c401","status":"queued","repo":"owner/repository"}
 ```
 
-Retain the task ID and check authenticated task GET state. Only a completed recorded
-result with a PR link and `lifecycle: synced` establishes the intended terminal
-workflow; intake acceptance alone does not. Local implementation verification does
+Retain the task ID and check authenticated task GET state. Only a recorded
+`completed` result with a PR link establishes the intended terminal workflow;
+intake acceptance alone does not. Local implementation verification does
 not perform this live step. Reopened failed issues reuse the failed task; they do
-not automatically start a fresh attempt. After resolving the failure and pending
-lifecycle processing, use **Run workflow** with that failed task's ID to retry.
+not automatically start a fresh attempt. After resolving the failure, use
+**Run workflow** with that failed task's ID to retry.
 
 ---
 
@@ -280,8 +289,7 @@ lifecycle processing, use **Run workflow** with that failed task's ID to retry.
 **Existing task failed with `task-authentication-unsupported`:**
 - A stored payload without `repository_auth: github-app` is a legacy task, not
   an App-authenticated task. The supervisor fails it closed before worker dispatch.
-- Check its recorded status, lifecycle, and credential cleanup. A task already
-  `failed` with `lifecycle: synced` and `credential_cleanup: deleted` is settled,
+- Check its recorded status. A task already `failed` with its terminal result is settled,
   not still running. Reopening the issue replays that same failed task.
 - Normal retry deliberately rejects legacy tasks even after the workflow is migrated.
   There is no automatic legacy-to-App migration endpoint. Recovery of the same issue
@@ -333,7 +341,7 @@ update older application code.
 ## Transport Verification
 
 The workflow is now sending metadata, not proving successful implementation. Configure
-the policy above and inspect task GET state and terminal lifecycle status. Gateway logs:
+the policy above and inspect task GET state and terminal status. Gateway logs:
 
 ```bash
 kubectl logs -n orchestrator -l app=orchestrator -c gateway -f

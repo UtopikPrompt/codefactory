@@ -82,28 +82,10 @@ def task_gateway(monkeypatch, tmp_path):
     app.policy.side_effect = lambda repo: {"repository": repo}
     app.mint.return_value = {"token": "ephemeral-installation-only", "expires_at": 9999999999}
     monkeypatch.setattr(server, "_github_app", lambda: app)
-    monkeypatch.setattr(server, "SUPERVISOR_TOKEN", "supervisor-test-token")
+    monkeypatch.setattr(server.task_signing, "supervisor_authorization",
+                        Mock(return_value={"purpose": "supervisor-broker"}))
     monkeypatch.setenv("GATEWAY_TRANSPORT_MODE", "local-http")
     monkeypatch.setattr(server, "_validate_repository", Mock(return_value="coder"))
-    monkeypatch.setattr(server.secrets, "token_urlsafe", Mock(return_value="callback-test-only"))
-    stored = {}
-    def kubernetes(method, path, body=None):
-        name = path.rsplit("/", 1)[1]
-        if method == "POST":
-            name = body["metadata"]["name"]
-            if name in stored:
-                raise server.KubernetesError(409)
-            stored[name] = copy.deepcopy(body)
-            stored[name]["metadata"]["uid"] = "credential-uid"
-            return copy.deepcopy(stored[name])
-        if name not in stored:
-            raise server.KubernetesError(404)
-        if method == "DELETE":
-            if body["preconditions"]["uid"] != stored[name]["metadata"]["uid"]:
-                raise server.KubernetesError(409)
-            return stored.pop(name)
-        return copy.deepcopy(stored[name])
-    monkeypatch.setattr(server, "_k8s_request", Mock(side_effect=kubernetes))
     create = Mock(return_value={"name": "assigned-worker", "uid": "uid"})
     github = Mock(side_effect=RuntimeError("GitHub unavailable"))
     monkeypatch.setattr(server, "_github", github)
@@ -1036,19 +1018,59 @@ def test_supervisor_completion_requires_current_claim_and_recorded_pr(task_gatew
     assert task_gateway[1].call_count == 0
 
 
-def test_manual_enqueue_runs_durable_graph_and_records_task_thread(task_gateway, monkeypatch):
+def test_manual_enqueue_runs_durable_graph_and_records_task_thread(task_gateway, monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "supervisor"))
+    sys.modules.pop("task_signing", None)
     import supervisor as supervisor_module
+    from durable_task_graph import WORKFLOW_SCHEMA_VERSION
     from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
     task_id = task_request("POST", "/api/v1/tasks/spawn", issue_payload())[1]["task_id"]
     candidate = {"status": "candidate", "attempt": 1, "validation": {"status": "passed"},
                  "patch": "verified", "edits": [{"path": "src/change.py", "content": "value = 1\n"}]}
     runtime = {"threshold": 0.8, "worker_inference_endpoints": [{"url": "http://worker/v1", "model": "model"}]}
-    open_supervisor_db = supervisor_module.task_database
-    monkeypatch.setattr(supervisor_module, "task_database", lambda: open_supervisor_db())
+    monkeypatch.setenv("ACCEPTOR_URL", "https://gateway.test")
+    monkeypatch.setenv("TASK_CHECKPOINT_DB_DIR", str(tmp_path / "checkpoints"))
     monkeypatch.setattr(supervisor_module, "_load_pinned_catalog", lambda *_args: ({"roles": {"coder": {}}}, runtime))
     monkeypatch.setattr(supervisor_module, "_plan_task", AsyncMock(return_value="bounded plan"))
+
+    class Broker:
+        def reserve(self, owner, max_active_tasks):
+            status, body = task_request(
+                "POST", "/api/v1/supervisor/tasks/reserve",
+                {"owner": owner, "max_active_tasks": max_active_tasks},
+            )
+            return body.get("task") if status == 200 else None
+
+        def state(self, task_id):
+            status, body = task_request(
+                "GET", f"/api/v1/supervisor/tasks/{task_id}/state",
+            )
+            assert status == 200
+            return body
+
+        @staticmethod
+        def seal(_task, _owner):
+            return "signed-task-capability"
+
+        @staticmethod
+        def joback(_task, _owner, _job):
+            return {"acked": True}
+
+        def transition(self, task, owner, updates=None, event=None, requeue=False):
+            payload = {"owner": owner, "attempt": task["attempts"], "updates": updates or {}}
+            if event:
+                payload["event"] = event
+            if requeue:
+                payload["requeue"] = True
+            status, body = task_request(
+                "POST", f"/api/v1/supervisor/tasks/{task['task_id']}/transition", payload,
+            )
+            assert status == 200
+            return body
+
+    monkeypatch.setattr(supervisor_module.GatewayBroker, "from_environment",
+                        classmethod(lambda cls: Broker()))
 
     def dispatch(task, _runtime):
         db = server._task_db()
@@ -1076,7 +1098,8 @@ def test_manual_enqueue_runs_durable_graph_and_records_task_thread(task_gateway,
     assert asyncio.run(supervisor_module.SupervisorLoop().process_next_durable_task())
     db = server._task_db()
     row = db.execute("SELECT status,pr_url,result FROM tasks WHERE task_id=?", (task_id,)).fetchone()
-    checkpoint_path = supervisor_module.checkpoint_database_path(db, 1, 1)
+    checkpoint_path = supervisor_module.checkpoint_database_path(
+        db, 1, WORKFLOW_SCHEMA_VERSION)
     events = db.execute("SELECT actor,action,outcome FROM task_events WHERE task_id=?", (task_id,)).fetchall()
     db.close()
     assert row["status"] == "completed" and row["pr_url"] == "https://github.com/org/repo/pull/42"

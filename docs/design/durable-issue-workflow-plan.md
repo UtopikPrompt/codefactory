@@ -1,7 +1,9 @@
 # Durable Issue Workflow Plan
 
-**Status:** Current GitHub issue workflow is implemented in source; the
-provider-neutral bidirectional event adapter is planned and unimplemented.
+**Status:** **CURRENT source, dirty/unreleasable:** the GitHub issue workflow and
+task-capability v2 path are source-visible. **TARGET/UNKNOWN:** the
+provider-neutral bidirectional event adapter and PR callback are planned and
+unimplemented.
 
 This plan records source-backed current behavior and target scope from
 [durable-issue-workflow.md](durable-issue-workflow.md). It does not claim a
@@ -15,9 +17,10 @@ live runtime run or tests executed during this documentation update.
 | Issue role selection | Implemented | `orchestrator/gateway/security.py` assigns `doc` for case-insensitive `Documentation`, otherwise `coder`; caller cannot choose the role. |
 | Durable task execution | Implemented | Gateway task records and the resident supervisor/LangGraph source define task authority and execution. Checkpoints support resume; DB owns results and lifecycle. |
 | GitHub branch/PR publication and reviewer request | Implemented | `orchestrator/supervisor/candidate_workflow.py` publishes through CodeHost GitHub APIs and requests configured reviewers; there is no merge operation. |
-| GitHub label/comment synchronization | Not implemented | Current `synced` lifecycle is credential cleanup, not label/comment synchronization. |
+| GitHub label/comment synchronization | Not implemented | Gateway-owned v2 terminal state is `completed`/`failed`; it does not synchronize labels or comments. |
 | Provider-neutral inbound event adapter | Target; not implemented | Must accept configured EventProvider events, authenticate/filter and normalize them, and enqueue through the durable task path. |
 | Provider-neutral PR-comment/review callbacks | Target; not implemented | Must return accepted CodeHost events through the adapter into workflow processing. |
+| Provider-neutral `github-service` | Target/unknown | Name for a future adapter boundary; implementation and routes are not selected by this plan. |
 | Separation of EventProvider and CodeHost | Target architecture | Distinct responsibilities/interfaces; one product such as GitHub may fill both roles. |
 | Additional providers | Future target | Not implemented or selected. |
 | GitHub Project `Ready`, reconciliation, status projection, parent rollup | Out of target | Prior proposal is not part of this event workflow and requires a separate request. |
@@ -47,6 +50,8 @@ Actions OIDC issue intake is not the target adapter and remains in place until
 a separately designed, safe retirement. The eventual target excludes legacy,
 compatibility, and mock-mode implementations; none of that target constraint
 means a provider-neutral implementation already exists.
+The future PR callback route must remain separate from task worker broker/result
+and supervisor control-plane routes; its exact path is **UNKNOWN**.
 
 ## Decisions Required Before Implementation
 

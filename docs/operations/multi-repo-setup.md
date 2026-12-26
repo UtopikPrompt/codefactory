@@ -26,18 +26,22 @@ independent. Only the gateway receives the App private key.
 
 Automatic Python source/test discovery remains available with `worker.repoPolicies: {}`.
 These execution policies do not authorize repository access. Workers obtain
-read-only, task-bound tokens from the broker; supervisor publication obtains
-write-scoped tokens. Both renew before expiry, including delayed execution.
+read-only, task-bound tokens from the worker broker; supervisor publication obtains
+write-scoped tokens through the separate signed supervisor control plane. Both
+renew before expiry, including delayed execution.
 
 Keep the opaque task ID returned by intake: issue numbers collide across repos.
-HTTP 202 means queued, not completed. Callback tokens are task-bound; Actions
+HTTP 202 means queued, not completed. RS256 task capabilities are task-and-attempt
+bound; Actions
 retries are bound to the original repository. A duplicate submission cannot
-replace credentials or restart work. Terminal cleanup and intentional retry
+replace a capability or restart work. Terminal state and intentional retry
 semantics are described in the credential guide.
 
 Before an authorized rollout, rebuild/select all four orchestrator images, update
 source workflows and policies, and drain or separately reconcile old PAT tasks.
 Old credential artifacts cannot execute or silently become App-backed tasks.
+**CURRENT source is dirty/unreleasable**, so these documented contracts must not
+be treated as released-image behavior until a clean, reviewed release is selected.
 Preserve GHCR and model credentials and existing catalog pinning. No live setup,
 deployment, credential mutation, task migration, or remote edit is performed by
 local validation. Verify live permissions, transport isolation, sandbox support,

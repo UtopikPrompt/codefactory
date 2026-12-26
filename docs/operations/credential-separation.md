@@ -1,5 +1,15 @@
 # Repository Authentication And Credential Separation
 
+## Status terms
+
+- **CURRENT:** behavior visible in the dirty task-authority v2 source.
+- **TARGET:** approved architectural direction not present in source.
+- **UNKNOWN:** live deployment, image, credential, or cross-service behavior not
+  established by local source.
+
+The capability flow described below is **CURRENT source, dirty/unreleasable**;
+it is not evidence that a deployment or released image contains it.
+
 GitHub App installation tokens are the only supported repository credentials.
 GitHub Actions submits work using OIDC; interactive submissions require a GitHub
 App user access token verified by the gateway, in addition to management login
@@ -35,7 +45,7 @@ Before a separately authorized rollout:
    A restriction denial never falls back to dynamic access. Protect the configured
    branch and workflow files in every installed repository.
 4. If management is enabled, provision a separate random service-token Secret,
-   at least 32 characters without whitespace, distinct from the supervisor token.
+   at least 32 characters without whitespace.
    Only gateway and management reference it. Preserve human Basic/OIDC login;
    neither login method proves GitHub repository access. Enable GitHub App user
    authorization as described below before using interactive submissions.
@@ -163,10 +173,10 @@ out-of-band operator responsibility.
 | Purpose | Configuration | Consumers |
 |---|---|---|
 | Repository access | `githubAuth` shared policy and `secretRefs.githubAppKey` | Gateway mounts the externally provisioned App PEM and mints repository-scoped installation tokens |
+| Task capability signing | `secretRefs.taskCapability` | Supervisor mounts the external 3072-bit RSA private key; gateway mounts only the public key |
 | Interactive GitHub identity | `management.github` OAuth client and external client-secret reference | Management keeps user tokens server-side; gateway verifies live access |
 | Actions submission | Runner-issued OIDC JWT | Gateway verifies identity and repository binding |
 | Management submission/status | `secretRefs.managementServiceToken` | Management and gateway only |
-| Internal supervisor trust | `secretRefs.supervisorServiceToken` | Supervisor and gateway only |
 | GHCR image pulls | `imagePullSecrets` in each namespace | Kubelet only; pull Secret is externally provisioned |
 | Models | Optional `secretRefs.openaiApiKey` and `secretRefs.coderApiKey` | Respective model clients |
 | Human management login | `secretRefs.managementAdminPassword` or `management.oidc` | Management only |
@@ -210,74 +220,40 @@ installed by this repository.
 
 ## Secret Provisioning
 
-The charts only reference pre-provisioned Kubernetes Secrets. They never create
-credential Secrets or accept credential values. For the current DEV process,
-the repository provides one local plaintext dotenv file and one apply command;
-it does not install an External Secrets operator or encrypt the local file.
+The chart only references pre-provisioned Kubernetes Secrets. It never creates
+credential Secrets or accepts credential values. This application repository
+does not contain a canonical dotenv bundle or deployment command. Secret creation,
+rotation, and deployment selection belong to the separately authorized
+[Infra operations repository](https://github.com/UtopikLab/infra-codefactory);
+their current live procedure is **UNKNOWN** in this source workspace.
 
 | Secret | Namespace | Required data key | Purpose |
 |---|---|---|---|
 | `codefactory-ghcr-pull` | `inference`, `orchestrator` | `.dockerconfigjson` | GHCR image pulls; type `kubernetes.io/dockerconfigjson` |
 | `codefactory-github-app-key` | `orchestrator` | `private-key.pem` | GitHub App PEM; mounted only by gateway |
-| `codefactory-supervisor-auth` | `orchestrator` | `token` | Independent gateway/supervisor service token |
+| `codefactory-task-capability` | `orchestrator` | `private-key.pem`, `public-key.pem` | External 3072-bit RSA task-capability key pair; private key to supervisor only, public key to gateway only |
 | `codefactory-management-service` | `orchestrator` | `token` | Management/gateway service token when management is enabled |
 | `codefactory-management-admin-password` | `orchestrator` | `password` | Human admin login when admin auth is enabled |
 | configured model-key Secret | `orchestrator` | `api-key` | Optional OpenAI/coder endpoint credentials |
 | configured OAuth client Secret | `orchestrator` | `client-secret` | Optional management GitHub OAuth |
 
-Secret names and key identifiers live in chart defaults. The single tracked
-orchestrator example inherits those references, while local nonsecret overrides
-belong in `helm/orchestrator/local.values.yaml`. The tracked
-[dotenv template](../../helm/example.secret-bundle.env) contains placeholders
-only. Make the ignored local copy, replace every required placeholder with
-current DEV credentials, and keep the file mode restricted:
+Secret names and key identifiers live in chart defaults. Operator-local
+nonsecret overrides must not contain credential material. Do not put credentials
+in command arguments, shell history, tracked files, or logs. Use a
+read-packages-only GHCR token, the intended GitHub App PEM, the external
+task-capability key pair, a valid management service credential, and a valid
+management admin password. Optional model/OAuth values remain separate and may
+be omitted only when their integrations are disabled.
 
-```bash
-umask 077
-cp helm/example.secret-bundle.env helm/local.secret-bundle.env
-chmod 600 helm/local.secret-bundle.env
-${EDITOR:-vi} helm/local.secret-bundle.env
-./helm/apply-secret-bundle.sh
-```
+An authorized Infra procedure must verify each rendered Secret name, type, and
+required data key without reading or printing Secret values. It must provision
+the 3072-bit task-capability private/public pair so only the supervisor receives
+the private key and only the gateway receives the public key. Rotation remains a
+separate authorization; deleting local files or old Helm revisions is not
+credential rotation.
 
-The local file is plaintext on disk, is excluded by `.gitignore`, and is never
-committed. The apply command refuses a tracked or non-ignored file, requires a
-regular file owned by the current user, and changes its permissions to `0600`
-before reading it. Do not put credentials in command arguments, shell history,
-tracked files, or logs; protect the workstation and its backups accordingly.
-Keep dotenv values double-quoted and encode PEM line breaks as `\\n`, as shown.
-Use a read-packages-only GHCR token, independent random management and supervisor
-tokens, the intended GitHub App PEM, and a valid management admin password.
-Leave optional model/OAuth values empty unless needed. Update the local copy
-directly when credentials change; do not create a second format or fallback path.
-
-Applying the bundle provisions external Secrets and namespaces only. Deployment
-remains separate:
-
-```bash
-./helm/apply-secret-bundle.sh
-./helm/deploy.sh
-```
-
-The apply command strictly parses the local dotenv file without sourcing or shell
-expansion, renders Kubernetes objects in memory, and pipes them directly to
-`kubectl apply`; it does not print credential values. It uses chart-configured
-namespaces, pull Secret names, and orchestrator Secret names/data keys, and
-applies optional model/OAuth credentials only when nonempty. Model and OAuth refs
-may be empty only when those integrations do not need a key. The deploy command
-checks Secret names, types, and required keys before upgrading either release.
-
-`helm/deploy.sh` renders each chart and verifies Secret existence, namespace,
-type, and required data keys before either release upgrade begins. It does not
-read or print Secret values. It then upgrades both charts concurrently and keeps
-only one Helm history revision. That history limit is destructive to rollback
-capability, but removes prior credential-bearing release revisions after an
-upgrade. Rotate any credential previously supplied through Helm values, especially
-the GHCR PAT, at its issuing system; deleting local files or old Helm revisions is
-not credential rotation. Apply the same retention and rotation policy to backups.
-
-Use separate random values for the management and supervisor tokens. Restrict
-Secret read/write RBAC, encrypt etcd and backups, use read-only mounts for file
+Use a random management token. Restrict Secret read/write RBAC, encrypt etcd and
+backups, use read-only mounts for file
 credentials, and avoid placing values in shell arguments or logs. Kubernetes
 Secret data is base64-encoded, not encrypted by that encoding.
 
@@ -305,22 +281,32 @@ service token is an intentionally trusted operator-service credential with broad
 task status access; repository submission is still bounded by App policy. This
 is not multi-tenant isolation. Separate gateways/namespaces for distinct trust domains.
 
-Immutable task Secrets contain `repository-auth: github-app`, a callback token,
-and an expiry timestamp, not an installation token. SQLite holds the assigned
-repository, Secret reference/UID, and callback hash, never the PEM or installation
-token. Workers use `TASK_REPOSITORY_AUTH` and `X-Task-Token` to request read-only
-Contents/Issues/Pull requests tokens. Supervisor requests write-scoped Contents
-and Pull requests tokens using only its internal service credential. Both clients
-renew tokens in memory before expiration; delayed work does not depend on the
-submitting workflow's lifetime.
+**CURRENT:** the gateway owns task-state SQLite v2 and creates no task-specific
+Secret object. The
+supervisor signs short-lived RS256 `supervisor-broker` JWTs for its control-plane
+requests and a task/attempt-bound RS256 `task-capability` JWT after claiming a
+task. The gateway verifies and seals that capability; the worker receives it as
+`TASK_CAPABILITY` and sends it as an ordinary Bearer authorization value.
 
-The broker checks active task state, assigned repository, retained credential
-binding, current policy, installation owner/App identity, selected/all installation
-mode, single-repository token grant, and exact returned permissions. Terminal/cleaned-up tasks cannot renew.
-Already-issued installation tokens can remain valid until GitHub expiry; local
-cleanup is not remote revocation. Workers remain read-only and cannot request
-supervisor grants. No credentials belong in issue text, URLs, model context,
-patches, task payloads, policies, or logs. Redaction is not universal secret detection.
+Routes are deliberately separate:
+
+- supervisor control plane: `/api/v1/supervisor/tasks/*`, authenticated with a
+  `supervisor-broker` signature;
+- worker credential renewal: `/api/v1/tasks/{task_id}/broker`;
+- worker candidate result: `/api/v1/tasks/{task_id}`;
+- supervisor terminal result: `/api/v1/supervisor/tasks/{task_id}`.
+
+The worker broker checks the sealed capability and active task/attempt binding,
+then returns a short-lived, repository-scoped GitHub App installation token.
+The supervisor separately obtains a write-scoped installation token through its
+signed control-plane route. Workers remain read-only and cannot request the
+supervisor grant. The gateway does not create, bind, or clean up per-task
+Kubernetes Secrets.
+
+No credentials belong in issue text, URLs, model context, patches, task payloads,
+policies, or logs. Redaction is not universal secret detection. Installation
+tokens already issued by GitHub remain valid until GitHub expiry; deleting local
+state does not remotely revoke them.
 
 ## Transport And Isolation
 
@@ -357,30 +343,25 @@ explicit local-HTTP opt-in; production broker access still requires HTTPS.
 
 HTTP 202 acknowledges a durable queued task, not completion. Catalog/runtime
 pinning and immutable hashed catalogs are unchanged. Duplicate submission
-revalidates repository access but cannot replace the Secret, callback, or task.
-Worker candidates require the assigned callback and matching task/repository/issue;
-only the separately authenticated supervisor can report terminal completion with
-a human-review PR. The gateway owns task registration and Secret cleanup, not
-worker dispatch or GitHub publication.
+revalidates repository access but cannot replace the task. Worker candidates
+require the sealed task capability and matching task/repository/issue/attempt;
+only the separately signed supervisor can report terminal completion with a
+human-review PR. The gateway owns task registration and state, not worker
+dispatch or GitHub publication.
 
-Terminal results persist before Secret cleanup. UID-preconditioned deletion never
-adopts or deletes a mismatched/unverified Secret. A trusted management service can
-request `POST /api/v1/tasks/{task_id}/sync` with `{}` to retry terminal cleanup.
-GET exposes `lifecycle` and `credential_cleanup`; failed deletion stays visible as
-`cleanup-pending`. Restore the DB and task Secrets consistently. Namespace RBAC
-cannot limit dynamic Secret creation/deletion by name prefix; isolate workloads.
+Task status is `queued`, `running`, `completed`, or `failed`. The gateway DB is
+schema version 2 and fails closed rather than adopting or migrating an older
+database in place. There is no post-task cleanup state, reconciler, or `/sync`
+route.
 
-For a failed App task, resolve its cause and cleanup before intentionally running
-the source workflow with `retry_task_id`. OIDC is bound to the stored repository;
-the workflow run ID is its stable retry key. Retry creates one new child task and
-callback while preserving history. Running/completed tasks cannot restart; old
-PAT tasks require separate operator reconciliation, not this retry mechanism.
+For a failed task, resolve its cause before intentionally running the source
+workflow with `retry_task_id`. OIDC is bound to the stored repository and the
+workflow run ID is the retry key. Retry creates one new child task while
+preserving history. Running/completed tasks cannot restart; old PAT tasks and
+pre-v2 databases require separate operator reconciliation.
 
-`gateway.taskCredentialTtlSeconds` retains its task-secret expiry metadata (default
-86400, range 60-604800); it is not GitHub token revocation or Kubernetes GC.
 `gateway.taskJobTtlSecondsAfterFinished` controls supervisor-created Job retention
-(default 86400, range 1-604800). The suspended seed has no TTL. Finished-Job GC
-can remove Pods/logs but not DB records or independently owned task Secrets.
+(default 86400, range 1-604800). The suspended seed has no TTL. Finished-Job GC can remove Pods/logs but not gateway DB records.
 No historical Jobs, image pins, catalog hashes, or credentials are migrated here.
 
 ## Verification Boundary

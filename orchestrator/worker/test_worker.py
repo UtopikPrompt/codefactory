@@ -31,14 +31,12 @@ TASK_ID = "1" * 32
 
 @pytest.fixture(autouse=True)
 def gateway_auth(monkeypatch):
-    monkeypatch.setenv("TASK_CALLBACK_TOKEN", "callback-test-secret")
-    monkeypatch.setenv("TASK_REPOSITORY_AUTH", "github-app")
+    monkeypatch.setenv("TASK_CAPABILITY", "capability-test-secret")
     monkeypatch.delenv("CODER_NATIVE_DOWNLOAD", raising=False)
     monkeypatch.delenv("JUDGE_NATIVE_DOWNLOAD", raising=False)
 
 
 def test_app_repository_credentials_refresh_and_stay_read_only(monkeypatch):
-    monkeypatch.setenv("TASK_REPOSITORY_AUTH", "github-app")
     monkeypatch.setenv("TASK_REPOSITORY", "org/repo")
     monkeypatch.setenv("ASSIGNED_TASK_ID", "1" * 32)
     monkeypatch.setenv("ACCEPTOR_URL", "https://gateway.test")
@@ -48,8 +46,7 @@ def test_app_repository_credentials_refresh_and_stay_read_only(monkeypatch):
 
     def transport(request):
         if request.url.host == "gateway.test":
-            assert request.headers["X-Task-Token"] == "callback-test-secret"
-            assert "Authorization" not in request.headers
+            assert request.headers["Authorization"] == "Bearer capability-test-secret"
             refreshes.append(request)
             return httpx.Response(200, json={"repo": "org/repo", "token": "renewal-" + str(len(refreshes)),
                                              "expires_at": now[0] + 3600})
@@ -71,7 +68,6 @@ def test_app_repository_credentials_refresh_and_stay_read_only(monkeypatch):
 
 
 def test_app_broker_redirect_is_not_followed(monkeypatch):
-    monkeypatch.setenv("TASK_REPOSITORY_AUTH", "github-app")
     monkeypatch.setenv("TASK_REPOSITORY", "org/repo")
     monkeypatch.setenv("ASSIGNED_TASK_ID", "1" * 32)
     monkeypatch.setenv("ACCEPTOR_URL", "https://gateway.test")
@@ -408,7 +404,7 @@ def test_gateway_job_to_assigned_worker(monkeypatch, tmp_path, edit_key):
     }
     task_id = "a" * 32
     payload["task_id"] = task_id
-    monkeypatch.setenv("TASK_CALLBACK_TOKEN", "callback-test-secret")
+    monkeypatch.setenv("TASK_CAPABILITY", "capability-test-secret")
     monkeypatch.setenv("TASK_WORK_DIR", str(tmp_path))
     client = AsyncMock()
     client.post.return_value = httpx.Response(200, json={"task_id": task_id, "status": "candidate"})
@@ -422,7 +418,7 @@ def test_gateway_job_to_assigned_worker(monkeypatch, tmp_path, edit_key):
     assert not list(tmp_path.glob("task-*"))
     client.post.assert_awaited_once()
     assert client.post.call_args.kwargs["json"]["attempt"] == 1
-    assert "Authorization" not in client.post.call_args.kwargs["headers"]
+    assert client.post.call_args.kwargs["headers"]["Authorization"] == "Bearer capability-test-secret"
 
 
 @pytest.mark.parametrize(("task_id", "payload", "error"), [
@@ -471,7 +467,7 @@ def test_assigned_issue_reports_unsupported_discovery(monkeypatch, tmp_path):
     client.get.assert_not_awaited()
     client.post.assert_awaited_once_with(
         "https://acceptor/api/v1/tasks/" + TASK_ID, headers={"Content-Type": "application/json",
-                       "X-Task-Token": "callback-test-secret"},
+                       "Authorization": "Bearer capability-test-secret"},
         json={**result, "attempt": 1}, follow_redirects=False,
     )
 
@@ -722,7 +718,7 @@ def test_no_op_filter_preserves_changes_and_safe_diagnostics(
     ({"path": "../escape.py", "content": "unchanged\n"}, "unsafe-edit-path"),
     ({"path": "credentials.json", "content": "unchanged\n"}, "protected-edit-path"),
     ({"path": "src/not-allowed.py", "content": "unchanged\n"}, "edit-outside-policy"),
-    ({"path": "src/secret.py", "content": "callback-test-secret\n"}, "secret-in-model-context"),
+    ({"path": "src/secret.py", "content": "capability-test-secret\n"}, "secret-in-model-context"),
     ({"path": "src/secret.py", "content": "safe replacement\n"}, "secret-in-model-context"),
     ({"path": "src/invalid.py", "content": 1}, "invalid-generated-edit"),
     ({"path": ["src/app.py"], "content": "unchanged\n"}, "edit-outside-policy"),
@@ -752,7 +748,7 @@ def test_entire_batch_validated_before_noop_filter_or_writes(monkeypatch, tmp_pa
     async def snapshot(_github, editor, _sha):
         editor.safe_path("src/app.py").parent.mkdir()
         editor.safe_path("src/app.py").write_text("value = 1\n")
-        editor.safe_path("src/secret.py").write_text("callback-test-secret\n")
+        editor.safe_path("src/secret.py").write_text("capability-test-secret\n")
         editor.safe_path("src/changed.py").write_text("before\n")
 
     monkeypatch.setattr(worker, "GitHub", GitHub)
@@ -858,12 +854,12 @@ def test_worker_rejects_removed_repository_auth_settings(monkeypatch, setting):
         worker.GitHub(None, "org/repo")
 
 
-@pytest.mark.parametrize("marker", [None, "pat", ""])
+@pytest.mark.parametrize("marker", [None, ""])
 def test_worker_rejects_old_task_credentials(monkeypatch, marker):
     if marker is None:
-        monkeypatch.delenv("TASK_REPOSITORY_AUTH")
+        monkeypatch.delenv("TASK_CAPABILITY")
     else:
-        monkeypatch.setenv("TASK_REPOSITORY_AUTH", marker)
+        monkeypatch.setenv("TASK_CAPABILITY", marker)
     with pytest.raises(worker.TaskFailure, match="^repository-broker-required$"):
         worker.GitHub(None, "org/repo")
 
@@ -877,7 +873,7 @@ def test_github_assigned_credential_failure_and_redirects(monkeypatch, status, r
     def transport(request):
         requests.append(request)
         assert request.headers["Authorization"] == "Bearer repo-test-only"
-        assert "X-Task-Token" not in request.headers
+        assert "capability-test-secret" not in request.headers.get("Authorization", "")
         return httpx.Response(status, headers={"Location": "https://different.test"}, json={})
     async def fetch():
         async with httpx.AsyncClient(transport=httpx.MockTransport(transport), follow_redirects=True) as client:
@@ -902,7 +898,7 @@ def test_gateway_url_rejects_unsafe_origins(url):
         worker._validate_gateway_url(url)
 
 
-@pytest.mark.parametrize("name", ["REPO_GITHUB_PAT", "CODEFACTORY_AUTH_TOKEN", "TASK_CALLBACK_TOKEN", "CODER_API_KEY"])
+@pytest.mark.parametrize("name", ["REPO_GITHUB_PAT", "CODEFACTORY_AUTH_TOKEN", "TASK_CAPABILITY", "CODER_API_KEY"])
 def test_model_input_rejects_all_assigned_secrets(monkeypatch, name):
     monkeypatch.setenv(name, "secret-test-only")
     with pytest.raises(worker.TaskFailure, match="secret-in-model-context"):
@@ -913,13 +909,12 @@ def test_report_does_not_forward_credentials_on_redirect(monkeypatch):
     calls = []
     def transport(request):
         calls.append(request)
-        assert "Authorization" not in request.headers
-        assert request.headers["X-Task-Token"] == "callback-test-secret"
+        assert request.headers["Authorization"] == "Bearer capability-test-secret"
         assert "repo-test-only" not in request.content.decode()
         return httpx.Response(307, headers={"Location": "https://different-host/tasks"}, json={})
     async def report():
         async with httpx.AsyncClient(transport=httpx.MockTransport(transport), follow_redirects=True) as client:
-            await worker._report_result(client, {"X-Task-Token": "callback-test-secret"},
+            await worker._report_result(client, {"Authorization": "Bearer capability-test-secret"},
                                         "https://acceptor", TASK_ID,
                                         {"task_id": TASK_ID, "status": "failed"})
     with pytest.raises(worker.TaskFailure, match="result-report-failed"):
@@ -933,7 +928,7 @@ def test_report_does_not_forward_credentials_on_redirect(monkeypatch):
      "synthetic context limit exceeded"),
     (httpx.Response(400, text="synthetic unsupported response_format\njson_object"), "synthetic unsupported response_format json_object"),
     (httpx.Response(400, text=""), "response="),
-    (httpx.Response(400, json={"error": {"message": "model-test-secret github-test-secret gateway-test-secret callback-test-secret"}}),
+    (httpx.Response(400, json={"error": {"message": "model-test-secret github-test-secret gateway-test-secret capability-test-secret"}}),
      "[REDACTED]"),
     (httpx.Response(400, text="x" * 2000 + "model-test-secret"), "[truncated]"),
 ])
@@ -955,7 +950,8 @@ def test_coder_http_error_diagnostics_persist_safely(monkeypatch, caplog, respon
     assert diagnostic.startswith("coder-http-error: status=400 model=configured-coder response=")
     assert expected in diagnostic and diagnostic in caplog.text
     assert len(diagnostic) <= 1012
-    for secret in ("model-test-secret", "github-test-secret", "gateway-test-secret", "callback-test-secret", "do-not-log-prompt"):
+    for secret in ("model-test-secret", "github-test-secret", "gateway-test-secret",
+                   "capability-test-secret", "do-not-log-prompt"):
         assert secret not in diagnostic and secret not in caplog.text
     coder.chat.completions.create.assert_awaited_once()
 

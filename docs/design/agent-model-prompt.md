@@ -1,5 +1,12 @@
 # Agent model + prompt + tools — the "each agent needs a spec" prompt
 
+**Status:** **HISTORICAL/SUPERSEDED**. This proposal described missing role,
+prompt, and tool configuration before the pinned agent catalog and gateway-owned
+task v2 existed. **CURRENT source, dirty/unreleasable:** the catalog defines
+`coder`, `doc`, and `judge` role boundaries and pinned guidance. Do not treat the
+implementation items below as a current gap list. Provider-neutral
+`github-service` and PR callback tooling are **TARGET/UNKNOWN**.
+
 > A spec to implement before coding the supervisor loop. Each agent must have its
 > **model**, **prompt**, and **tools** defined — the current code only defines the
 > model matrix (partial) and leaves prompts and tools entirely implicit.

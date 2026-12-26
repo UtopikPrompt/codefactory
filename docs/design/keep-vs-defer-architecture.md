@@ -1,6 +1,11 @@
 # Repo-local minimal architecture note
 
-Status: working repo guidance
+**Status: HISTORICAL/SUPERSEDED.** Retained as first-build guidance, not as the
+current implementation specification. **CURRENT source, dirty/unreleasable:**
+the resident supervisor, bounded workers, pinned role catalog, gateway-owned task
+v2, and RS256 capability flow supersede this note's generic runtime description.
+Provider-neutral `github-service` and PR callback behavior remain
+**TARGET/UNKNOWN**.
 
 This document is a repo-local implementation note. It does not replace the
 source-of-truth design attachment and is intentionally more conservative: it
@@ -108,4 +113,5 @@ This repo is an infrastructure and orchestration project first, not a sprawling
 AI factory. The first credible milestone is a lean, always-on loop with clear
 responsibility boundaries and a human approval gate.
 
-That is the default operating model for the current repo.
+That remains historical design intent; consult source and current operational
+guides for the v2 contract.

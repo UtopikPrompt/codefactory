@@ -54,7 +54,7 @@ def checkpoint_database_path(task, attempt, schema_version):
     return os.path.join(directory, f"checkpoints-v{schema_version}-attempt-{attempt}.sqlite3")
 
 
-def _load_pinned_catalog(task, db=None):
+def _load_pinned_catalog(task):
     return _runtime_load_pinned_catalog(task, _k8s_request, None)
 
 
@@ -179,8 +179,8 @@ AGENT_TASK_ATTEMPT_DURATION = Histogram(
 class SupervisorLoop(_SupervisorRuntime):
     def __init__(self):
         global broker
-        broker = GatewayBroker.from_environment()
         super().__init__(sys.modules[__name__])
+        broker = GatewayBroker.from_environment()
 
 
 class _ProbeHandler(BaseHTTPRequestHandler):

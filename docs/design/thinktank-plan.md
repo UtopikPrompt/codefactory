@@ -1,6 +1,11 @@
 # Thinktank Planning Document — AI Agent Orchestration on k8s-node01
 
-**Status:** `APPROVED` · **For user validation** · **Date:** 2026-10-10
+**Status:** **HISTORICAL/SUPERSEDED**. Approved for validation on 2026-10-10;
+retained for architectural history, not as the current API or runtime contract.
+**CURRENT source, dirty/unreleasable:** gateway-owned task v2 uses a gateway DB,
+supervisor-signed RS256 task capabilities, and separate supervisor/worker routes.
+**TARGET/UNKNOWN:** provider-neutral `github-service` and PR callback behavior are
+not defined by this historical document.
 
 > This document started life as a WIP design that needed your sign-off. It has now
 > been **approved** (content sign-off, 2026-10-10) but **is not being built**. The
@@ -84,8 +89,8 @@ sequenceDiagram
     participant PR as GitHub PR / human reviewer
     GH->>GW: POST /api/v1/tasks/spawn
     GW->>GW: authenticate, validate, register task
-    GW->>S: hand off accepted task
     GW-->>GH: 202 Accepted (task accepted, not completed)
+    S->>GW: reserve a durable task claim
     S->>S: plan, decompose, select worker roles
     S->>K8: create bounded worker Jobs
     K8->>W: run assigned subtasks
@@ -110,10 +115,13 @@ processing; it does not mean the task is complete.
 
 ##### Endpoints
 
-| Method | Endpoint | Purpose |
+| Method | Endpoint | CURRENT v2 purpose |
 | --- | --- | --- |
-| `POST` | `/api/v1/tasks/spawn` | Authenticate, validate, register, and hand a task to the supervisor. Does not spawn a worker. |
-| `GET` | `/api/v1/tasks/{task_id}` | Read the task's current status and, when available, its selected result and PR details. |
+| `POST` | `/api/v1/tasks/spawn` | Register an OIDC- or management-authorized task in gateway-owned SQLite v2. |
+| `GET` | `/api/v1/tasks/{task_id}` | Read `queued`, `running`, `completed`, or `failed` state and the persisted result. |
+| `POST` | `/api/v1/tasks/{task_id}/broker` | Exchange the active sealed task capability for a read-only repository token. |
+| `POST` | `/api/v1/tasks/{task_id}` | Persist a worker candidate result using the sealed task capability. |
+| `POST` | `/api/v1/supervisor/tasks/*` | Signed supervisor control-plane routes for claim, seal, Job acknowledgement, transitions, write credential, and terminal result. |
 
 ##### Authentication
 
@@ -130,39 +138,36 @@ See [credential separation](../operations/credential-separation.md).
 
 ##### Request payload — task registration
 
-The task-registration payload (`POST /api/v1/tasks/spawn`) carries the issue/PR
-context needed by the supervisor:
+The task-registration payload (`POST /api/v1/tasks/spawn`) carries repository and
+issue identity; the gateway assigns the opaque task identifier:
 
 | Field | Meaning |
 | --- | --- |
-| `task_id` | Identifier for the task. |
 | `repo` | Required repository path, validated against the source-repository credential. |
-| `issue_number` | Issue / PR number. |
+| `issue_number` | Issue number. Pull requests are not task intake. |
 | `issue_title` | Issue / PR title. |
 | `issue_url` | Issue / PR URL. |
 
-##### `task_id` derivation
+##### Task identity and capability
 
-The `task_id` value is derived in this order of precedence:
+The gateway rejects caller-supplied task IDs and assigns a 32-character opaque
+hex identifier. The supervisor signs an RS256 task/attempt capability, seals it
+with the gateway, and passes it to the worker as `TASK_CAPABILITY`. The private
+signing key comes from an external `taskCapability` SecretRef and is mounted only
+by the supervisor; the gateway mounts only the public key.
 
-1. the `task_id` field of the payload;
-2. otherwise the `id` field;
-3. otherwise it falls back to `issue_number` (the issue / PR number).
+##### Validation and status
 
-##### Validation rules and status codes
-
-| Status | When | Body |
-| --- | --- | --- |
-| `202` | Task registered and handed to the supervisor for processing; completion is not implied. | `{status: "accepted", task_id, repo, endpoint: "/api/v1/tasks/spawn"}` |
-| `400` | Malformed JSON body. | `{"error": "invalid-json"}` |
-| `403` | Repository credential validation or transport policy failed. | `{"error": "repository-credential-denied"}` (example) |
+Current task status is `queued`, `running`, `completed`, or `failed`. HTTP 202
+means only that durable intake succeeded; it does not imply completion. Task v2
+does not create per-task Secret objects or expose a cleanup route.
 
 The repository must be supplied explicitly; it is not inferred from environment configuration.
 
 ##### Related endpoints
 
 - **`GET /api/v1/tasks/{task_id}`** — poll the supervisor-owned task status.
-  The gateway returns the current lifecycle state; when available, it includes
+  The gateway returns the current durable state; when available, it includes
   the selected result and PR details. Candidate evaluation and status updates
   are owned by the supervisor, not submitted as a worker final-evaluation call.
 
@@ -170,12 +175,10 @@ The repository must be supplied explicitly; it is not inferred from environment 
   {task_id, status, result, pull_request_url}
   ```
 
-  Lifecycle status may include `accepted`, `planning`, `running`, `validating`,
-  `retrying`, `awaiting_review`, `completed`, or `failed`. `completed` follows
-  the supervisor's bounded workflow and human-gate outcome; `awaiting_review`
-  indicates that the selected result has been published for human review.
+  Operational events may record planning, validation, retry, and review detail,
+  but the task status itself is limited to the four values above.
 
-##### Task lifecycle
+##### Task flow (CURRENT v2 source)
 
 ```mermaid
 sequenceDiagram
@@ -187,16 +190,18 @@ sequenceDiagram
     participant PR as GitHub PR / human reviewer
     GH->>GW: POST /api/v1/tasks/spawn (task context, auth)
     GW->>GW: authenticate, validate, register
-    GW->>S: hand off task
-    GW-->>GH: 202 {status: "accepted", task_id}
-    S->>S: plan and decompose: select worker roles
+    S->>GW: signed reserve claim
+    S->>GW: sign and seal task/attempt capability
+    GW-->>GH: 202 {status: "queued", task_id}
+    S->>S: plan/select worker role
     S->>K8: create bounded Jobs
     K8->>W: execute assigned subtasks
-    W-->>S: candidate outputs and validation evidence
+    W->>GW: Bearer task capability + candidate result
+    GW-->>S: durable candidate state
     S->>S: judge/select: retry within configured limit
     S->>PR: publish selected result as a PR
     PR-->>S: human review outcome
-    S->>GW: update lifecycle status/result
+    S->>GW: signed terminal status/result
     GH->>GW: GET /api/v1/tasks/{task_id}
     GW-->>GH: current status/result
 ```
@@ -489,7 +494,7 @@ it is not a deployment-status report.
 | `gpu` | NVIDIA device-plugin DaemonSet | Exposes `nvidia.com/gpu` for scheduling the two inference endpoints | Node-level |
 | `inference` | Coder inference endpoint — Qwen2.5-Coder-7B-Instruct-GGUF @ Q4_K_M, 32K | Provides code-generation inference to worker Jobs | P40-0 |
 | `inference` | Judge inference endpoint — Qwen2.5-Coder-7B-Instruct-GGUF @ Q4_K_M, 32K | Provides judge inference to the supervisor | P40-1 |
-| `orchestrator` | Task gateway | Authenticates, validates, registers, and hands off tasks; reports lifecycle status; does not create Jobs | CPU service |
+| `orchestrator` | Task gateway | Authenticates, validates, registers, and reports durable task state; does not create Jobs | CPU service |
 | `orchestrator` | LangGraph supervisor runtime | Plans/decomposes tasks, chooses roles, dispatches bounded Jobs, judges/selects candidates, retries rejected work items within the fixed per-object limit, and controls PR/human gate | Always-on CPU Deployment; uses judge endpoint |
 | `orchestrator` | Bounded worker Jobs | Execute assigned coding roles; return candidate patches and validation evidence | On-demand CPU Jobs; use coder endpoint |
 | `monitoring` | `node-exporter` | Exposes host CPU, memory, GPU, disk, and I/O telemetry to central Prometheus | Node-level |

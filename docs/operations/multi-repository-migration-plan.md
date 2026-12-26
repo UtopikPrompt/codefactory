@@ -1,6 +1,9 @@
 # Multi-Repository Migration Plan
 
-**Status:** Proposed, 2026-10-23. Documentation only, not approval to execute.
+**Status:** Historical/superseded migration proposal, 2026-10-23. Documentation
+only, not approval to execute. Superseded task-credential assumptions below are
+retained only where needed to describe compatibility risk; gateway-owned v2
+source now uses RS256 task capabilities and an external task-capability SecretRef.
 
 **Execution scope clarification (2026-10-23):** The current K3s node is
 non-production, its existing runtime state is disposable, and it will be
@@ -29,12 +32,12 @@ images on PRs and publishes on main pushes to `ghcr.io/utopikprompt/codefactory-
 with a seven-character commit tag and `latest`; it does not publish charts.
 Chart `sources` still name `UtopikLab/codefactory`, not the agreed App URL.
 
-[Deployment notes](deployment-summary.md) describe single-node K3s and prepared,
-not necessarily deployed, changes. They are incident evidence, not a fresh live
-baseline. The root [README](../../README.md), build guides and
-[GPU ownership runbook](gpu-provider-managed-migration-runbook.md) include legacy
-paths such as `inference/deploy.sh` and `helm` as one chart; do not execute them
-as migration instructions. No remote contents, registry access, cluster state,
+The historical deployment notes and GPU ownership runbook named by the original
+plan are no longer present at these App-repository paths. They should be linked
+only from canonical Infra documentation after their remote location is verified.
+The root [README](../../README.md) and this plan remain local source records.
+Legacy paths such as `inference/deploy.sh` and a single `helm` chart are not
+migration instructions. No remote contents, registry access, cluster state,
 tracking state or dirty-worktree status were verified for this plan.
 
 ## Ownership And Exact Path Mapping
@@ -167,18 +170,18 @@ destructive cleanup. The current dirty working tree must remain untouched.
   finish or explicitly reconcile them. Account for claims, leases, worker Jobs,
   retries and already-created branches/PRs. Do not kill/replay work blindly.
 - For outstanding tasks, preserve DB rows, job templates/snapshots, historical
-  catalog ConfigMaps plus content/schema/runtime bytes and hashes, callback
-  origins, credential references/UID bindings and broker-policy compatibility.
-  Recreating a same-named Secret does not preserve its UID; test recovery of
-  retained task credentials explicitly rather than rebinding records. Old PAT tasks
+  catalog ConfigMaps plus content/schema/runtime bytes and hashes and
+  broker-policy compatibility. Gateway-owned v2 does not store per-task external
+  credential references or cleanup state. Old PAT tasks
   cannot silently become App-backed tasks. The dated deployment notes identify
-  old callback DNS/catalog-read failures; resolve or explicitly quarantine these
+  historical broker/catalog-read failures; resolve or explicitly quarantine these
   before claiming drain success. Never rewrite pins or catalog contents in place.
 - Take an encrypted, access-controlled consistent SQLite backup using SQLite's
   backup API or a fully quiesced store including relevant WAL state; never copy
   only a live main DB file. Include catalog/state metadata and independently
-  protected credential recovery references. Test integrity and restore on an
-  isolated volume with no production callbacks/Jobs. Record RPO/RTO and ownership.
+  protected external SecretRef metadata only. Test integrity and restore on an
+  isolated volume with no production worker broker traffic or Jobs. Record RPO/RTO
+  and ownership.
 - Provision/verify Secrets before upgrades without displaying data. Preserve
   GitHub App installation IDs, workflow/ref/event bindings and audience, TLS,
   OAuth callback/public origins and separate human/service/model/pull credentials.
@@ -217,9 +220,10 @@ repo, with Infra's chart inputs resolved from the selected release set.
 
 Isolated integration acceptance must exercise real HTTPS/OIDC/App intake,
 management login/task listing and submission, queue persistence, supervisor claim,
-hash-validated pinned catalog load, worker Job with a pinned image, broker token
-renewal, coder/judge router preparation and chat, judge result, branch/PR
-publication and authenticated terminal callback. Verify task status persists
+hash-validated pinned catalog load, worker Job with a pinned image, RS256
+capability-sealed broker token renewal, coder/judge router preparation and chat,
+judge result, branch/PR publication and signed supervisor terminal result.
+Verify task status persists
 across gateway restart with one replica. Test duplicate intake, denied identity,
 missing Secret, unavailable model and expired credential paths fail closed;
 reconcile task/branch/PR side effects before any intentional retry.

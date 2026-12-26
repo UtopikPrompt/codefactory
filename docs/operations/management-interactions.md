@@ -1,5 +1,9 @@
 # Management agent interactions
 
+**Status:** **CURRENT source, dirty/unreleasable**; this is a source-backed view,
+not a live deployment claim. **TARGET/UNKNOWN:** provider-neutral
+`github-service` and PR callback telemetry are not represented.
+
 Expand a task in **Management → Tasks** to see **Agent interactions** above
 the existing execution, failure and configuration details. It refreshes with
 the task every ten seconds. The view is read-only and requires the same

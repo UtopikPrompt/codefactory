@@ -2,11 +2,22 @@
 
 Orchestrator image for the autonomous LangGraph supervisor loop.
 
+**CURRENT source, dirty/unreleasable:** the gateway owns task-state SQLite v2.
+The supervisor uses an externally provisioned RS256 key pair to create short-lived
+`supervisor-broker` and task/attempt-bound `task-capability` JWTs. Only the
+supervisor mounts the private key; the gateway mounts the public key. This is
+not a released-image or live-runtime assertion.
+
+Supervisor routes under `/api/v1/supervisor/tasks/*` are distinct from worker
+`/api/v1/tasks/{task_id}/broker` and candidate-result routes. **TARGET/UNKNOWN:**
+a provider-neutral `github-service` and a separate PR callback route are not
+implemented here.
+
 ## Files
 - `Dockerfile` — supervisor image build definition
 - `requirements.txt` — Python dependencies
 - `supervisor.py` — resident supervisor loop entry point
-- `task_runtime.py` — durable task claiming, catalog validation, and worker-job dispatch
+- `task_runtime.py` — catalog validation, event helpers, endpoint assignment, and worker-job dispatch
 - `candidate_workflow.py` — candidate verification, judge/planner calls, PR publication, and gateway completion
 - `durable_task_graph.py` — sole DB-authoritative LangGraph state and transitions
 - `supervisor_runtime.py` — resident polling loop and workflow coordination
@@ -25,6 +36,9 @@ docker build -f orchestrator/supervisor/Dockerfile \
 	- `GET /metrics` on port `9000`
 - The supervisor remains idle between tasks and exposes Prometheus metrics for
 	external scraping.
+- The supervisor must receive `secretRefs.taskCapability.privateKey` at the
+	configured signing-key file path. It signs before requesting gateway seal and
+	injects the sealed envelope into worker Jobs as `TASK_CAPABILITY`.
 
 ## Candidate filtering and retry feedback
 - The coder is asked to return only changed files. Every proposed edit is checked

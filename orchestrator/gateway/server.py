@@ -232,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
         self.response_status = None
         try:
             self._handle_get()
+        except ValueError as error:
+            self._json(400, {"error": str(error)})
         finally:
             self._record_request_metrics("GET", started_at)
 
@@ -267,11 +269,6 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._json(401, {"error": "unauthorized"})
                 return
-
-        if (urlsplit(path).path.startswith("/api/v1/supervisor/tasks/")
-                    and urlsplit(path).path.endswith("/state")):
-                self._task_api().broker_state()
-                return
             db = _task_db()
             try:
                 self._json(200, agent_config.active(db))
@@ -279,6 +276,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(503, {"error": "agent-config-unavailable"})
             finally:
                 db.close()
+            return
+
+        if (urlsplit(path).path.startswith("/api/v1/supervisor/tasks/")
+                and urlsplit(path).path.endswith("/state")):
+            self._task_api().broker_state()
             return
 
         if path.startswith("/api/v1/tasks/"):

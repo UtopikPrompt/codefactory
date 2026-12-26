@@ -235,7 +235,10 @@ class TaskAPI:
     def spawn(self, payload, retry_of=None, retry_key=None, inherited_role=None):
         gateway, handler = self.gateway, self.handler
         gateway._reject_credentials(payload, handler.headers.get("Authorization", "").removeprefix("Bearer "))
-        if "repository_auth" in payload or "worker_id" in payload or "task_id" in payload:
+        nested = payload.get("payload")
+        reserved = {"repository_auth", "worker_id", "task_id"}
+        if reserved.intersection(payload) or (
+                isinstance(nested, dict) and reserved.intersection(nested)):
             raise ValueError("gateway-assignment-required")
         repo, issue = gateway._identity(payload)
         policy = gateway._github_app().policy(repo)

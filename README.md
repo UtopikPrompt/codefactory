@@ -4,6 +4,19 @@ Application source for the Code Factory task orchestration system. This
 repository owns the gateway, management UI/API, supervisor, worker, and the
 `orchestrator` Helm chart.
 
+## Documentation status
+
+- **CURRENT:** source-verified gateway-owned task-state v2, RS256 capabilities,
+  and an externally provisioned `secretRefs.taskCapability` key pair. The
+  supervisor alone has the private key; the gateway has only the public key.
+- **CURRENT source, dirty/unreleasable:** the task-capability implementation is
+  present in the working tree, but the source tree is dirty and is not a release
+  basis. No live deployment or released-image compatibility is implied.
+- **TARGET/UNKNOWN:** provider-neutral `github-service` adaptation and inbound
+  PR-comment/review callbacks. Their routes and contracts are not implemented or
+  inferred here. GitHub-specific Actions intake and direct GitHub API
+  publication remain separate from that target.
+
 - Runtime components: `orchestrator/`
 - Application chart: `helm/orchestrator/`
 - Infrastructure selection and deployment operations: the

@@ -79,9 +79,13 @@ def test_metrics_reports_durable_task_counts_by_current_status(monkeypatch, tmp_
     monkeypatch.setenv("TASK_DB_PATH", str(tmp_path / "tasks.sqlite3"))
     db = server._task_db()
     db.executemany(
-        "INSERT INTO tasks(task_id, status, payload) VALUES(?,?,?)",
-        [("queued-task", "queued", "{}"), ("running-task", "running", "{}"),
-         ("failed-task", "failed", "{}"), ("another-failed-task", "failed", "{}")],
+        """INSERT INTO tasks(task_id,repo,issue,status,payload,role,config_version,config_hash,
+                             created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+        [(task_id, "org/repo", index + 1, status, "{}", "coder", "1", "a" * 64, 1.0, 1.0)
+         for index, (task_id, status) in enumerate((
+             ("queued-task", "queued"), ("running-task", "running"),
+             ("failed-task", "failed"), ("another-failed-task", "failed"),
+         ))],
     )
     db.close()
 
