@@ -1,0 +1,2519 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Code Factory — Operator Portal Mockup</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #182230;
+        --muted: #687586;
+        --line: #e4e9f0;
+        --surface: #fff;
+        --canvas: #f5f7fb;
+        --navy: #18283f;
+        --navy-soft: #243954;
+        --blue: #3169d5;
+        --blue-soft: #edf3ff;
+        --green: #237a56;
+        --green-soft: #e9f6ef;
+        --amber: #94600b;
+        --amber-soft: #fff4dc;
+        --red: #a33c3c;
+        --red-soft: #fff0ef;
+        --shadow: 0 12px 32px rgb(24 34 48 / 12%);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 0;
+        margin: 0;
+        color: var(--ink);
+        background: var(--canvas);
+        font-size: 14px;
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: 238px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+        padding: 24px 16px 18px;
+        color: #e9eff8;
+        background: var(--navy);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 0 8px;
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 1px solid #71839a;
+        border-radius: 10px;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: .04em;
+      }
+
+      .brand-name {
+        font-size: 14px;
+        font-weight: 750;
+        letter-spacing: .08em;
+      }
+
+      .brand-caption {
+        margin-top: 3px;
+        color: #aab8ca;
+        font-size: 11px;
+      }
+
+      .nav-label {
+        margin: 0 10px 9px;
+        color: #9eacc0;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+
+      .primary-nav {
+        display: grid;
+        gap: 5px;
+      }
+
+      .nav-link {
+        display: flex;
+        min-height: 42px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 11px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        color: #d4ddeb;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .nav-link:hover {
+        background: var(--navy-soft);
+      }
+
+      .nav-link[aria-current="page"] {
+        border-color: #425a78;
+        color: #fff;
+        background: #2c4462;
+      }
+
+      .nav-count {
+        color: #aab8ca;
+        font-size: 11px;
+      }
+
+      .sidebar-note {
+        margin-top: auto;
+        padding: 13px 12px;
+        border: 1px solid #3b5069;
+        border-radius: 10px;
+        color: #c7d3e1;
+        font-size: 11px;
+        line-height: 1.55;
+      }
+
+      .sidebar-note strong {
+        display: block;
+        margin-bottom: 3px;
+        color: #fff;
+        font-size: 12px;
+      }
+
+      .main-column {
+        min-width: 0;
+      }
+
+      .topbar {
+        display: flex;
+        min-height: 70px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 12px clamp(20px, 4vw, 52px);
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .breadcrumb {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .1em;
+      }
+
+      .topbar-tools {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .search-wrap {
+        position: relative;
+      }
+
+      .search-wrap[hidden] {
+        display: none;
+      }
+
+      .search-wrap::before {
+        position: absolute;
+        top: 50%;
+        left: 12px;
+        color: #8490a0;
+        content: "⌕";
+        font-size: 19px;
+        transform: translateY(-55%);
+      }
+
+      .search-input {
+        width: min(250px, 30vw);
+        min-height: 38px;
+        padding: 0 12px 0 34px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--ink);
+        background: #fbfcfe;
+        outline: none;
+      }
+
+      .search-input:focus,
+      select:focus,
+      button:focus-visible {
+        border-color: var(--blue);
+        outline: 3px solid rgb(49 105 213 / 18%);
+        outline-offset: 1px;
+      }
+
+      .demo-tag {
+        padding: 6px 9px;
+        border: 1px solid #f0d9a8;
+        border-radius: 999px;
+        color: var(--amber);
+        background: var(--amber-soft);
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: .04em;
+        white-space: nowrap;
+      }
+
+      main {
+        width: min(1320px, 100%);
+        margin: 0 auto;
+        padding: 32px clamp(20px, 4vw, 52px) 48px;
+      }
+
+      .page[hidden] {
+        display: none;
+      }
+
+      .page-heading {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 20px;
+        margin-bottom: 24px;
+      }
+
+      .eyebrow {
+        margin: 0 0 7px;
+        color: var(--blue);
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(24px, 3vw, 32px);
+        letter-spacing: -.035em;
+      }
+
+      .page-description {
+        max-width: 680px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+
+      .subtle-label {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+
+      .dashboard-section {
+        margin-top: 28px;
+      }
+
+      .dashboard-section-heading {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .dashboard-section-heading h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .dashboard-section-description {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .dashboard-workflow-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 12px;
+      }
+
+      .dashboard-agent-model-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 12px;
+      }
+
+      .platform-health-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .platform-health-card {
+        min-width: 0;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--surface);
+      }
+
+      .platform-health-card-heading {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .platform-health-card h3 {
+        margin: 0;
+        font-size: 12px;
+      }
+
+      .platform-health-source {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .platform-health-signals {
+        margin: 12px 0 0;
+        padding-top: 10px;
+        border-top: 1px solid #edf0f4;
+        color: #526174;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .platform-health-note {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .metric-filter {
+        width: 100%;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        text-align: left;
+        transition: border-color .15s ease, background-color .15s ease;
+      }
+
+      .metric-filter:hover {
+        border-color: #b9c9e4;
+      }
+
+      .metric-filter[aria-pressed="true"] {
+        border-color: var(--blue);
+        background: var(--blue-soft);
+      }
+
+      .dashboard-entries {
+        padding: 2px 16px;
+      }
+
+      .dashboard-entry {
+        padding: 15px 0;
+        border-bottom: 1px solid #edf0f4;
+      }
+
+      .dashboard-entry:last-child {
+        border-bottom: 0;
+      }
+
+      .dashboard-entry[hidden] {
+        display: none;
+      }
+
+      .dashboard-entry-heading {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .dashboard-entry-heading > div {
+        min-width: 0;
+      }
+
+      .dashboard-entry .primary-link {
+        font-size: 12px;
+      }
+
+      .dashboard-entry-summary {
+        margin: 6px 0 0;
+        color: #526174;
+        font-size: 12px;
+        line-height: 1.55;
+      }
+
+      .issue-flow-controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .clear-issue-filter {
+        padding: 0;
+        border: 0;
+        color: var(--blue);
+        background: transparent;
+        cursor: pointer;
+        font: inherit;
+        white-space: nowrap;
+      }
+
+      .clear-issue-filter:hover {
+        text-decoration: underline;
+      }
+
+      .issue-sort-label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .issue-flow-meta {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 5px;
+      }
+
+      .issue-updated {
+        color: var(--muted);
+        font-size: 10px;
+        white-space: nowrap;
+      }
+
+      .issue-flow-item {
+        padding: 12px 0;
+      }
+
+      .issue-flow-item .workflow-track {
+        margin: 12px 0 8px;
+      }
+
+      .issue-next-gate {
+        margin: 0;
+        color: #526174;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .issue-next-gate strong {
+        color: var(--ink);
+      }
+
+      .workflow-track {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0;
+        margin: 16px 0 4px;
+        padding: 0;
+        list-style: none;
+      }
+
+      .workflow-stage {
+        position: relative;
+        display: grid;
+        grid-template-rows: 20px auto auto;
+        align-content: start;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .workflow-stage:not(:last-child)::after {
+        position: absolute;
+        top: 9px;
+        right: 0;
+        left: 20px;
+        height: 2px;
+        background: var(--line);
+        content: "";
+      }
+
+      .workflow-marker {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        width: 20px;
+        height: 20px;
+        place-items: center;
+        border: 2px solid var(--line);
+        border-radius: 50%;
+        color: var(--muted);
+        background: #fff;
+        font-size: 10px;
+        font-weight: 750;
+      }
+
+      .workflow-stage.is-complete::after {
+        background: var(--green);
+      }
+
+      .workflow-stage.is-complete .workflow-marker {
+        border-color: var(--green);
+        color: var(--green);
+        background: var(--green-soft);
+      }
+
+      .workflow-stage.is-current .workflow-marker {
+        border-color: var(--blue);
+        color: var(--blue);
+        background: var(--blue-soft);
+      }
+
+      .workflow-stage.is-blocked .workflow-marker {
+        border-color: var(--amber);
+        color: var(--amber);
+        background: var(--amber-soft);
+      }
+
+      .workflow-stage-name {
+        padding-right: 6px;
+        color: var(--muted);
+        font-size: 9px;
+        font-weight: 700;
+        line-height: 1.3;
+      }
+
+      .workflow-stage-state {
+        padding-right: 6px;
+        color: var(--ink);
+        font-size: 10px;
+        line-height: 1.35;
+      }
+
+      .workflow-stage.is-current .workflow-stage-state {
+        color: var(--blue);
+        font-weight: 700;
+      }
+
+      .workflow-stage.is-blocked .workflow-stage-state {
+        color: var(--amber);
+      }
+
+      .metric,
+      .panel,
+      .profile-card {
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--surface);
+      }
+
+      .metric {
+        padding: 15px 17px;
+      }
+
+      .metric-label {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .metric-value {
+        display: block;
+        margin-top: 8px;
+        font-size: 24px;
+        font-weight: 730;
+        letter-spacing: -.04em;
+      }
+
+      .panel {
+        overflow: hidden;
+      }
+
+      .panel-heading {
+        display: flex;
+        min-height: 58px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 12px 17px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .panel-heading h2,
+      .panel-heading h3 {
+        margin: 0;
+        font-size: 14px;
+      }
+
+      .filter-select {
+        min-height: 34px;
+        padding: 0 28px 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        color: var(--ink);
+        background: white;
+      }
+
+      .table-scroll {
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+      }
+
+      th,
+      td {
+        padding: 14px 17px;
+        border-bottom: 1px solid #edf0f4;
+        vertical-align: middle;
+      }
+
+      th {
+        color: var(--muted);
+        background: #fbfcfe;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      td {
+        font-size: 12px;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .primary-text {
+        display: block;
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .primary-link {
+        display: block;
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        color: var(--blue);
+        background: transparent;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 730;
+        line-height: 1.45;
+        text-align: left;
+      }
+
+      .primary-link:hover {
+        color: #174da9;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .secondary-text {
+        display: block;
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .status::before {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        content: "";
+      }
+
+      .status-ready,
+      .status-passed,
+      .status-active {
+        color: var(--green);
+        background: var(--green-soft);
+      }
+
+      .status-running,
+      .status-review {
+        color: var(--blue);
+        background: var(--blue-soft);
+      }
+
+      .status-blocked,
+      .status-action {
+        color: var(--amber);
+        background: var(--amber-soft);
+      }
+
+      .status-failed {
+        color: var(--red);
+        background: var(--red-soft);
+      }
+
+      .status-not-started {
+        color: var(--muted);
+        background: #eff2f6;
+      }
+
+      .text-button {
+        padding: 5px 0;
+        border: 0;
+        color: var(--blue);
+        background: transparent;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .text-button:hover {
+        color: #174da9;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .empty-state {
+        padding: 30px 18px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .empty-state[hidden] {
+        display: none;
+      }
+
+      .profile-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .profile-card {
+        padding: 18px;
+      }
+
+      .profile-topline {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .profile-card h2 {
+        margin: 0;
+        font-size: 14px;
+      }
+
+      .profile-meta {
+        display: grid;
+        gap: 10px;
+        margin: 18px 0 14px;
+      }
+
+      .profile-meta div {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 11px;
+      }
+
+      .profile-meta dt {
+        color: var(--muted);
+      }
+
+      .profile-meta dd {
+        margin: 0;
+        font-weight: 650;
+        text-align: right;
+      }
+
+      .profile-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid #edf0f4;
+      }
+
+      .panel-heading-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .role-note {
+        margin: 0 0 16px;
+        padding: 12px 14px;
+        border-left: 3px solid #d6e2f5;
+        border-radius: 0 7px 7px 0;
+        color: #526174;
+        background: #f3f7fd;
+        font-size: 11px;
+        line-height: 1.55;
+      }
+
+      .management-dialog {
+        width: min(760px, calc(100% - 32px));
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+      }
+
+      .management-form {
+        padding: 18px 20px 20px;
+      }
+
+      .management-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .management-field {
+        display: grid;
+        gap: 6px;
+        color: #526174;
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .management-field input,
+      .management-field select,
+      .management-field textarea {
+        width: 100%;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        color: var(--ink);
+        background: #fff;
+        font: inherit;
+        font-weight: 400;
+      }
+
+      .management-field textarea {
+        min-height: 76px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+
+      .management-field-wide {
+        grid-column: 1 / -1;
+      }
+
+      .management-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .management-status {
+        margin: 12px 0 0;
+        color: #526174;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .back-link {
+        margin: 0 0 17px;
+      }
+
+      .issue-tree {
+        margin: 0;
+        padding: 16px;
+        list-style: none;
+      }
+
+      .issue-tree > li + li {
+        margin-top: 13px;
+      }
+
+      .tree-node {
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fff;
+      }
+
+      .tree-node.root {
+        border-color: #cbd9ef;
+        background: #f8faff;
+      }
+
+      .tree-node-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .tree-node-title {
+        font-size: 12px;
+        font-weight: 730;
+      }
+
+      .tree-node-description {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .tree-children {
+        display: grid;
+        gap: 9px;
+        margin: 10px 0 0 13px;
+        padding: 0 0 0 17px;
+        border-left: 1px solid #d6dfeb;
+        list-style: none;
+      }
+
+      .tree-children > li {
+        position: relative;
+      }
+
+      .tree-children > li::before {
+        position: absolute;
+        top: 18px;
+        left: -17px;
+        width: 11px;
+        border-top: 1px solid #d6dfeb;
+        content: "";
+      }
+
+      .tree-children > li:last-child::after {
+        position: absolute;
+        top: 19px;
+        bottom: -10px;
+        left: -18px;
+        width: 2px;
+        background: var(--surface);
+        content: "";
+      }
+
+      .tree-children .tree-children {
+        margin-top: 8px;
+      }
+
+      .tree-children .tree-node {
+        padding: 10px 12px;
+      }
+
+      .screen-reader-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        clip-path: inset(50%);
+      }
+
+      dialog {
+        width: min(520px, calc(100% - 32px));
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: var(--ink);
+        box-shadow: var(--shadow);
+      }
+
+      dialog::backdrop {
+        background: rgb(17 29 45 / 42%);
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .dialog-header h2 {
+        margin: 0;
+        font-size: 17px;
+      }
+
+      .dialog-body {
+        padding: 18px 20px 22px;
+        color: #526174;
+        font-size: 13px;
+        line-height: 1.7;
+        white-space: pre-line;
+      }
+
+      .icon-button {
+        display: grid;
+        width: 32px;
+        height: 32px;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: white;
+        cursor: pointer;
+        font-size: 18px;
+      }
+
+      .footer-note {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 10px;
+        text-align: right;
+      }
+
+      @media (max-width: 900px) {
+        .app-shell {
+          grid-template-columns: 200px minmax(0, 1fr);
+        }
+
+        .metrics {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .platform-health-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .profile-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+      }
+
+      @media (max-width: 680px) {
+        .dashboard-workflow-grid,
+        .dashboard-agent-model-grid,
+        .platform-health-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .management-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .management-field-wide {
+          grid-column: auto;
+        }
+
+        .dashboard-section-heading {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .issue-flow-heading {
+          align-items: stretch;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        .issue-flow-controls {
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }
+
+        .app-shell {
+          display: block;
+        }
+
+        .sidebar {
+          gap: 15px;
+          padding: 14px 14px 11px;
+        }
+
+        .sidebar .nav-label {
+          display: none;
+        }
+
+        .primary-nav {
+          display: flex;
+          overflow-x: auto;
+          gap: 5px;
+          padding-bottom: 2px;
+        }
+
+        .nav-link {
+          min-height: 36px;
+          flex: 0 0 auto;
+          padding: 0 10px;
+          font-size: 11px;
+        }
+
+        .sidebar-note {
+          display: none;
+        }
+
+        .topbar {
+          min-height: 60px;
+          padding: 10px 16px;
+        }
+
+        .topbar-tools {
+          gap: 8px;
+        }
+
+        .search-input {
+          width: min(190px, 45vw);
+        }
+
+        main {
+          padding: 24px 16px 36px;
+        }
+
+        .page-heading {
+          display: block;
+        }
+
+        .page-heading > .demo-tag {
+          display: inline-block;
+          margin-top: 12px;
+        }
+
+        .profile-grid {
+          grid-template-columns: 1fr;
+        }
+
+      }
+
+      @media (max-width: 420px) {
+        .topbar {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .breadcrumb {
+          width: 100%;
+          font-size: 9px;
+        }
+
+        .topbar-tools {
+          width: 100%;
+          justify-content: space-between;
+        }
+
+        .demo-tag {
+          padding: 5px 7px;
+          font-size: 9px;
+        }
+
+        .metrics {
+          gap: 8px;
+        }
+
+        .metric {
+          padding: 12px;
+        }
+
+        .metric-value {
+          font-size: 21px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#dashboard" data-page-link="dashboard" aria-label="Code Factory operator portal">
+          <span class="brand-mark" aria-hidden="true">CF</span>
+          <span>
+            <span class="brand-name">CODE FACTORY</span>
+            <span class="brand-caption">Operator portal</span>
+          </span>
+        </a>
+
+        <div>
+          <nav class="primary-nav" aria-label="Primary navigation">
+            <p class="nav-label">Operations</p>
+            <button class="nav-link" type="button" data-page-target="dashboard" aria-current="page">
+              <span>Dashboard</span>
+            </button>
+            <button class="nav-link" type="button" data-page-target="work-queue">
+              <span>Work Queue</span>
+            </button>
+            <button class="nav-link" type="button" data-page-target="runs">
+              <span>Runs &amp; Evidence</span>
+            </button>
+            <button class="nav-link" type="button" data-page-target="feedback">
+              <span>PR Feedback</span>
+            </button>
+            <p class="nav-label">Configuration</p>
+            <button class="nav-link" type="button" data-page-target="agents">
+              <span>Agents</span>
+            </button>
+            <button class="nav-link" type="button" data-page-target="profiles">
+              <span>Model Profiles</span>
+            </button>
+            <button class="nav-link" type="button" data-page-target="access">
+              <span>Roles &amp; Access</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-note">
+          <strong>Concept preview</strong>
+          Sample records only. No live provider, identity, or workflow data is connected.
+        </div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar">
+          <div class="breadcrumb">CODE FACTORY <span aria-hidden="true">/</span> OPERATIONS</div>
+          <div class="topbar-tools">
+            <label class="search-wrap" hidden>
+              <span class="screen-reader-only">Search the current section</span>
+              <input class="search-input" id="global-search" type="search" placeholder="Search this view">
+            </label>
+            <span class="demo-tag">STATIC MOCKUP</span>
+          </div>
+        </header>
+
+        <main>
+          <section class="page" id="dashboard" aria-labelledby="dashboard-title">
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Overview</p>
+                <h1 id="dashboard-title" tabindex="-1">Dashboard</h1>
+                <p class="page-description">Monitor workflow progress, agent runs, model profiles, and platform dependencies. This preview has illustrative data and no live platform telemetry.</p>
+              </div>
+              <span class="demo-tag">Illustrative data</span>
+            </div>
+
+            <section class="dashboard-section" aria-labelledby="workflow-activity-title">
+              <div class="dashboard-section-heading">
+                <h2 id="workflow-activity-title">Workflow activity</h2>
+              </div>
+              <div class="metrics" aria-label="Open issue counts by workflow stage">
+                <article class="metric">
+                  <div class="metric-label">Plan / Preflight</div>
+                  <div class="metric-value">02</div>
+                </article>
+                <article class="metric">
+                  <div class="metric-label">Execution</div>
+                  <div class="metric-value">01</div>
+                </article>
+                <article class="metric">
+                  <div class="metric-label">Quality</div>
+                  <div class="metric-value">00</div>
+                </article>
+                <article class="metric">
+                  <div class="metric-label">PR review</div>
+                  <div class="metric-value">01</div>
+                </article>
+              </div>
+
+              <div class="dashboard-workflow-grid">
+                <section class="panel" aria-labelledby="dashboard-awaiting-plan-title">
+                  <div class="panel-heading">
+                    <h3 id="dashboard-awaiting-plan-title">Awaiting plan</h3>
+                  </div>
+                  <div class="dashboard-entries">
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1842">CF-1842 · Retry webhook delivery</button>
+                          <p class="dashboard-entry-summary">Idempotency key handling · no plan or work items exist yet.</p>
+                        </div>
+                        <div class="issue-flow-meta">
+                          <span class="status status-ready">Ready</span>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+                <section class="panel" aria-labelledby="dashboard-attention-title">
+                  <div class="panel-heading">
+                    <h3 id="dashboard-attention-title">Needs attention</h3>
+                  </div>
+                  <div class="dashboard-entries">
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1829">CF-1829 · Update project template</button>
+                          <p class="dashboard-entry-summary">Shared contract has no confirmed owner.</p>
+                        </div>
+                        <div class="issue-flow-meta">
+                          <span class="status status-blocked">Blocked</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1816">CF-1816 · Add config validation</button>
+                          <p class="dashboard-entry-summary">PR #248 · revision 7 · malformed-input feedback needs triage.</p>
+                        </div>
+                        <div class="issue-flow-meta">
+                          <span class="status status-review">In review</span>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="dashboard-section" aria-labelledby="agents-models-title">
+              <div class="dashboard-section-heading">
+                <div>
+                  <h2 id="agents-models-title">Agents &amp; models</h2>
+                  <p class="dashboard-section-description">Review recent agent attempts and versioned profiles. Records are illustrative; no live agent or model telemetry is connected.</p>
+                </div>
+                <span class="demo-tag">Illustrative records</span>
+              </div>
+              <div class="dashboard-agent-model-grid">
+                <section class="panel" aria-labelledby="dashboard-agent-runs-title">
+                  <div class="panel-heading">
+                    <h3 id="dashboard-agent-runs-title">Agent runs</h3>
+                    <div class="panel-heading-actions">
+                      <button class="text-button" type="button" data-page-link="agents">Manage agents</button>
+                      <button class="text-button" type="button" data-page-link="runs">All runs</button>
+                    </div>
+                  </div>
+                  <div class="dashboard-entries">
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <button class="primary-link" type="button" data-open-detail data-title="RUN-00918 · Attempt 2" data-detail="Stage: Execution&#10;Outcome: Running (sample)&#10;Required checks are pending and do not count as passing.&#10;Profile mapping: pinned for this run at start.">RUN-00918 · Attempt 2</button>
+                          <p class="dashboard-entry-summary"><button class="primary-link" type="button" data-open-issue data-issue-key="CF-1837">CF-1837 · Add audit event export</button> · Execution · profile snapshot pinned v1.4</p>
+                        </div>
+                        <div class="issue-flow-meta">
+                          <span class="status status-running">Running</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <button class="primary-link" type="button" data-open-detail data-title="RUN-00917 · Attempt 1" data-detail="Stage: Execution&#10;Outcome: Failed (sample)&#10;Failure class: Infrastructure activity error&#10;Reconciliation: Completed before retry&#10;A retry does not erase this attempt's evidence.">RUN-00917 · Attempt 1</button>
+                          <p class="dashboard-entry-summary">CF-1837 · Execution · infrastructure failure reconciled before retry · profile snapshot pinned v1.4</p>
+                        </div>
+                        <div class="issue-flow-meta">
+                          <span class="status status-failed">Failed</span>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <button class="primary-link" type="button" data-open-detail data-title="RUN-00904 · Attempt 1" data-detail="Stage: Preflight&#10;Outcome: Accepted (sample)&#10;Verdict applies to the exact plan revision recorded here.&#10;The verdict does not itself execute work or publish a PR.">RUN-00904 · Attempt 1</button>
+                          <p class="dashboard-entry-summary"><button class="primary-link" type="button" data-open-issue data-issue-key="CF-1816">CF-1816 · Add config validation</button> · Preflight · profile snapshot pinned v1.3</p>
+                        </div>
+                        <div class="issue-flow-meta">
+                          <span class="status status-passed">Passed</span>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+                <section class="panel" aria-labelledby="dashboard-model-profiles-title">
+                  <div class="panel-heading">
+                    <h3 id="dashboard-model-profiles-title">Model profiles</h3>
+                    <button class="text-button" type="button" data-page-link="profiles">All profiles</button>
+                  </div>
+                  <p class="platform-health-note">Example profile assignments; endpoint health is unknown.</p>
+                  <div class="dashboard-entries">
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <span class="primary-text">Planner · v1.4</span>
+                          <p class="dashboard-entry-summary">CPU endpoint · Local llama.cpp</p>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <span class="primary-text">Implementation · v2.1</span>
+                          <p class="dashboard-entry-summary">GPU endpoint · Local llama.cpp</p>
+                        </div>
+                      </div>
+                    </article>
+                    <article class="dashboard-entry">
+                      <div class="dashboard-entry-heading">
+                        <div>
+                          <span class="primary-text">Quality · v1.2</span>
+                          <p class="dashboard-entry-summary">CPU endpoint · Local llama.cpp</p>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="dashboard-section" aria-labelledby="platform-health-title">
+              <div class="dashboard-section-heading">
+                <div>
+                  <h2 id="platform-health-title">Platform health</h2>
+                  <p class="dashboard-section-description">Live telemetry is not connected in this preview; component health remains unknown.</p>
+                </div>
+                <span class="demo-tag">No live telemetry</span>
+              </div>
+              <div class="platform-health-grid">
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Issue intake</h3>
+                      <p class="platform-health-source">GitHub Projects</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Ready-feed freshness · reconciliation errors</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Workflow control</h3>
+                      <p class="platform-health-source">Temporal · LangGraph</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Active workflows · human waits · retries</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Execution workers</h3>
+                      <p class="platform-health-source">Kubernetes Jobs · Kata</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Worker state · attempt outcomes · resource pressure</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Inference</h3>
+                      <p class="platform-health-source">Model Gateway · llama.cpp</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Valid responses · latency · errors</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Gate evaluators</h3>
+                      <p class="platform-health-source">Preflight · Quality</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Verdict availability · outcomes · latency</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Repository and PR</h3>
+                      <p class="platform-health-source">Provider-neutral adapter</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Confirmed publications · feedback freshness</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>State and evidence</h3>
+                      <p class="platform-health-source">PostgreSQL · S3-compatible storage</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Workflow state · evidence availability</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Access and audit</h3>
+                      <p class="platform-health-source">Code Factory RBAC</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Authorization outcomes · privileged changes</p>
+                </article>
+                <article class="platform-health-card">
+                  <div class="platform-health-card-heading">
+                    <div>
+                      <h3>Usage and quotas</h3>
+                      <p class="platform-health-source">Tenant-scoped resources</p>
+                    </div>
+                    <span class="status status-not-started">Unknown</span>
+                  </div>
+                  <p class="platform-health-signals"><strong>Signals</strong> · Compute · inference · storage use</p>
+                </article>
+              </div>
+              <p class="platform-health-note">Candidate signals are based on the documented V1 scope. SLO targets, alert thresholds, and signal ownership remain undecided; operational telemetry is separate from the authoritative audit record.</p>
+            </section>
+          </section>
+
+          <section class="page" id="work-queue" aria-labelledby="queue-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Operations</p>
+                <h1 id="queue-title" tabindex="-1">Work Queue</h1>
+                <p class="page-description">Track every sample issue by its current workflow position, understand what is holding up progress, and see which gate comes next. Open an issue for its full iteration and evidence hierarchy.</p>
+              </div>
+              <span class="demo-tag">Illustrative data</span>
+            </div>
+
+            <div class="metrics" aria-label="Filter open issues">
+              <button class="metric metric-filter" type="button" data-queue-indicator-filter="all" aria-pressed="true">
+                <span class="metric-label">Open issues</span>
+                <span class="metric-value">04</span>
+              </button>
+              <button class="metric metric-filter" type="button" data-queue-indicator-filter="attention" aria-pressed="false">
+                <span class="metric-label">Needs attention</span>
+                <span class="metric-value">02</span>
+              </button>
+              <button class="metric metric-filter" type="button" data-queue-indicator-filter="awaiting-plan" aria-pressed="false">
+                <span class="metric-label">Awaiting plan</span>
+                <span class="metric-value">01</span>
+              </button>
+              <button class="metric metric-filter" type="button" data-queue-indicator-filter="execution" aria-pressed="false">
+                <span class="metric-label">Execution active</span>
+                <span class="metric-value">01</span>
+              </button>
+            </div>
+
+            <section class="panel issue-flow-panel" aria-labelledby="queue-issue-flow-title" data-search-panel>
+              <div class="panel-heading issue-flow-heading">
+                <h2 id="queue-issue-flow-title">Issue flow</h2>
+                <div class="issue-flow-controls">
+                  <span class="subtle-label" id="queue-issue-flow-count" aria-live="polite">4 open issues</span>
+                  <button class="clear-issue-filter" type="button" data-clear-queue-filter hidden>Clear filter</button>
+                  <label class="issue-sort-label" for="queue-issue-sort">
+                    <span>Sort by</span>
+                    <select class="filter-select" id="queue-issue-sort">
+                      <option value="priority">Priority</option>
+                      <option value="updated">Recently updated</option>
+                      <option value="title">Title A–Z</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div class="dashboard-entries" id="queue-issues">
+                <article class="dashboard-entry issue-flow-item" data-searchable data-issue-filters="attention" data-priority="1" data-updated-minutes="60" data-sort-title="update project template">
+                  <div class="dashboard-entry-heading">
+                    <div>
+                      <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1829">CF-1829 · Update project template</button>
+                      <p class="dashboard-entry-summary">Shared contract has no confirmed owner.</p>
+                    </div>
+                    <div class="issue-flow-meta">
+                      <span class="status status-blocked">Blocked</span>
+                      <span class="issue-updated">Updated 1 hr ago</span>
+                    </div>
+                  </div>
+                  <ol class="workflow-track" aria-label="Issue workflow stages">
+                    <li class="workflow-stage is-blocked" aria-current="step"><span class="workflow-marker" aria-hidden="true">!</span><span class="workflow-stage-name">Plan / Preflight</span><span class="workflow-stage-state">Blocked</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">2</span><span class="workflow-stage-name">Execution</span><span class="workflow-stage-state">Not started</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">3</span><span class="workflow-stage-name">Quality</span><span class="workflow-stage-state">Not reached</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">4</span><span class="workflow-stage-name">PR review</span><span class="workflow-stage-state">Not published</span></li>
+                  </ol>
+                  <p class="issue-next-gate"><strong>Next:</strong> Resolve ownership, then reassess the plan and Preflight.</p>
+                </article>
+                <article class="dashboard-entry issue-flow-item" data-searchable data-issue-filters="attention" data-priority="2" data-updated-minutes="1440" data-sort-title="add config validation">
+                  <div class="dashboard-entry-heading">
+                    <div>
+                      <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1816">CF-1816 · Add config validation</button>
+                      <p class="dashboard-entry-summary">PR #248 · revision 7 · malformed-input feedback needs triage.</p>
+                    </div>
+                    <div class="issue-flow-meta">
+                      <span class="status status-review">In review</span>
+                      <span class="issue-updated">Updated yesterday</span>
+                    </div>
+                  </div>
+                  <ol class="workflow-track" aria-label="Issue workflow stages">
+                    <li class="workflow-stage is-complete"><span class="workflow-marker" aria-hidden="true">1</span><span class="workflow-stage-name">Plan / Preflight</span><span class="workflow-stage-state">Accepted</span></li>
+                    <li class="workflow-stage is-complete"><span class="workflow-marker" aria-hidden="true">2</span><span class="workflow-stage-name">Execution</span><span class="workflow-stage-state">Complete</span></li>
+                    <li class="workflow-stage is-complete"><span class="workflow-marker" aria-hidden="true">3</span><span class="workflow-stage-name">Quality</span><span class="workflow-stage-state">Passed</span></li>
+                    <li class="workflow-stage is-current" aria-current="step"><span class="workflow-marker" aria-hidden="true">4</span><span class="workflow-stage-name">PR review</span><span class="workflow-stage-state">Feedback triage</span></li>
+                  </ol>
+                  <p class="issue-next-gate"><strong>Next:</strong> Assess scope; an in-scope repair repeats execution and Quality, while a scope change needs a new plan and Preflight.</p>
+                </article>
+                <article class="dashboard-entry issue-flow-item" data-searchable data-issue-filters="execution" data-priority="3" data-updated-minutes="21" data-sort-title="add audit event export">
+                  <div class="dashboard-entry-heading">
+                    <div>
+                      <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1837">CF-1837 · Add audit event export</button>
+                      <p class="dashboard-entry-summary">Attempt 2 is running; required checks are pending after a reconciled infrastructure failure.</p>
+                    </div>
+                    <div class="issue-flow-meta">
+                      <span class="status status-running">In progress</span>
+                      <span class="issue-updated">Updated 21 min ago</span>
+                    </div>
+                  </div>
+                  <ol class="workflow-track" aria-label="Issue workflow stages">
+                    <li class="workflow-stage is-complete"><span class="workflow-marker" aria-hidden="true">1</span><span class="workflow-stage-name">Plan / Preflight</span><span class="workflow-stage-state">Accepted</span></li>
+                    <li class="workflow-stage is-current" aria-current="step"><span class="workflow-marker" aria-hidden="true">2</span><span class="workflow-stage-name">Execution</span><span class="workflow-stage-state">Running</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">3</span><span class="workflow-stage-name">Quality</span><span class="workflow-stage-state">Not reached</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">4</span><span class="workflow-stage-name">PR review</span><span class="workflow-stage-state">Not published</span></li>
+                  </ol>
+                  <p class="issue-next-gate"><strong>Next:</strong> Complete the attempt and record evidence; then run integrated Quality.</p>
+                </article>
+                <article class="dashboard-entry issue-flow-item" data-searchable data-issue-filters="awaiting-plan" data-priority="4" data-updated-minutes="8" data-sort-title="retry webhook delivery">
+                  <div class="dashboard-entry-heading">
+                    <div>
+                      <button class="primary-link" type="button" data-open-issue data-issue-key="CF-1842">CF-1842 · Retry webhook delivery</button>
+                      <p class="dashboard-entry-summary">Idempotency key handling · no plan or work items exist yet.</p>
+                    </div>
+                    <div class="issue-flow-meta">
+                      <span class="status status-ready">Ready</span>
+                      <span class="issue-updated">Updated 8 min ago</span>
+                    </div>
+                  </div>
+                  <ol class="workflow-track" aria-label="Issue workflow stages">
+                    <li class="workflow-stage is-current" aria-current="step"><span class="workflow-marker" aria-hidden="true">1</span><span class="workflow-stage-name">Plan / Preflight</span><span class="workflow-stage-state">Awaiting plan</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">2</span><span class="workflow-stage-name">Execution</span><span class="workflow-stage-state">Not started</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">3</span><span class="workflow-stage-name">Quality</span><span class="workflow-stage-state">Not reached</span></li>
+                    <li class="workflow-stage"><span class="workflow-marker" aria-hidden="true">4</span><span class="workflow-stage-name">PR review</span><span class="workflow-stage-state">Not published</span></li>
+                  </ol>
+                  <p class="issue-next-gate"><strong>Next:</strong> Create a plan and receive matching Preflight acceptance before execution.</p>
+                </article>
+              </div>
+            </section>
+            <div class="empty-state" hidden>No issues match your search or filter.</div>
+          </section>
+
+          <section class="page" id="issue-detail" aria-labelledby="issue-title" hidden>
+            <button class="text-button back-link" type="button" data-back-to-issues>&larr; Back to issues</button>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Issue hierarchy · illustrative data</p>
+                <h1 id="issue-title" tabindex="-1"></h1>
+                <p class="page-description" id="issue-summary"></p>
+              </div>
+              <span class="status" id="issue-status"></span>
+            </div>
+
+            <div class="panel">
+              <div class="panel-heading">
+                <h2>Issue and sub-elements</h2>
+                <span class="subtle-label">Expanded hierarchy</span>
+              </div>
+              <ol class="issue-tree" id="issue-tree" aria-label="Issue and sub-elements"></ol>
+            </div>
+            <div class="empty-state" hidden>No issue elements match your search.</div>
+          </section>
+
+          <section class="page" id="runs" aria-labelledby="runs-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Execution trace</p>
+                <h1 id="runs-title" tabindex="-1">Runs &amp; Evidence</h1>
+                <p class="page-description">Inspect run-pinned inputs, gate outcomes, and the actual checks recorded for each attempt.</p>
+              </div>
+              <span class="demo-tag">Illustrative data</span>
+            </div>
+            <div class="panel">
+              <div class="panel-heading"><h2>Recent runs</h2><span class="subtle-label">Evidence is revision-bound</span></div>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr><th>Run</th><th>Task</th><th>Stage</th><th>Result</th><th>Profile snapshot</th><th></th></tr></thead>
+                  <tbody>
+                    <tr data-searchable>
+                      <td><span class="primary-text">RUN-00918</span><span class="secondary-text">Attempt 2</span></td>
+                      <td>CF-1837</td><td>Execution</td><td><span class="status status-running">Running</span></td><td>pinned · v1.4</td>
+                      <td><button class="text-button" type="button" data-open-detail data-title="RUN-00918 · Attempt 2" data-detail="Stage: Execution&#10;Outcome: Running (sample)&#10;Required checks are pending and do not count as passing.&#10;Profile mapping: pinned for this run at start.">Inspect evidence</button></td>
+                    </tr>
+                    <tr data-searchable>
+                      <td><span class="primary-text">RUN-00917</span><span class="secondary-text">Attempt 1</span></td>
+                      <td>CF-1837</td><td>Execution</td><td><span class="status status-failed">Failed</span></td><td>pinned · v1.4</td>
+                      <td><button class="text-button" type="button" data-open-detail data-title="RUN-00917 · Attempt 1" data-detail="Stage: Execution&#10;Outcome: Failed (sample)&#10;Failure class: Infrastructure activity error&#10;Reconciliation: Completed before retry&#10;A retry does not erase this attempt's evidence.">Inspect evidence</button></td>
+                    </tr>
+                    <tr data-searchable>
+                      <td><span class="primary-text">RUN-00904</span><span class="secondary-text">Attempt 1</span></td>
+                      <td>CF-1816</td><td>Preflight</td><td><span class="status status-passed">Passed</span></td><td>pinned · v1.3</td>
+                      <td><button class="text-button" type="button" data-open-detail data-title="RUN-00904 · Attempt 1" data-detail="Stage: Preflight&#10;Outcome: Accepted (sample)&#10;Verdict applies to the exact plan revision recorded here.&#10;The verdict does not itself execute work or publish a PR.">Inspect evidence</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="empty-state" hidden>No runs match your search.</div>
+            </div>
+          </section>
+
+          <section class="page" id="agents" aria-labelledby="agents-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">LangGraph definitions</p>
+                <h1 id="agents-title" tabindex="-1">Agents</h1>
+                <p class="page-description">Manage versioned graph configuration for planning, execution, and gate evaluation.</p>
+              </div>
+              <span class="demo-tag">Definition preview</span>
+            </div>
+            <p class="role-note">Edit nodes and edges, instructions, tool bindings, and input/output contracts here. Model and endpoint assignments stay in Model Profiles. This preview is not connected to a LangGraph source or save API.</p>
+            <div class="panel" data-search-panel>
+              <div class="panel-heading">
+                <h2>LangGraph definitions</h2>
+                <button class="text-button" type="button" data-create-agent>New definition</button>
+              </div>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr><th>Agent type</th><th>Responsibility</th><th>Definition source</th><th></th></tr></thead>
+                  <tbody>
+                    <tr data-searchable>
+                      <td><span class="primary-text">Domain planner</span></td>
+                      <td>Produces domain plans, dependencies, and acceptance criteria.</td>
+                      <td><span class="subtle-label">Not connected</span></td>
+                      <td><button class="text-button" type="button" data-edit-agent data-agent-type="Domain planner">Edit definition</button></td>
+                    </tr>
+                    <tr data-searchable>
+                      <td><span class="primary-text">Preflight evaluator</span></td>
+                      <td>Returns a verdict for the exact coherent plan revision.</td>
+                      <td><span class="subtle-label">Not connected</span></td>
+                      <td><button class="text-button" type="button" data-edit-agent data-agent-type="Preflight evaluator">Edit definition</button></td>
+                    </tr>
+                    <tr data-searchable>
+                      <td><span class="primary-text">Execution agent</span></td>
+                      <td>Executes accepted bounded work in an attempt-scoped sandbox.</td>
+                      <td><span class="subtle-label">Not connected</span></td>
+                      <td><button class="text-button" type="button" data-edit-agent data-agent-type="Execution agent">Edit definition</button></td>
+                    </tr>
+                    <tr data-searchable>
+                      <td><span class="primary-text">Quality evaluator</span></td>
+                      <td>Validates the exact patch and evidence; does not publish.</td>
+                      <td><span class="subtle-label">Not connected</span></td>
+                      <td><button class="text-button" type="button" data-edit-agent data-agent-type="Quality evaluator">Edit definition</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="empty-state" hidden>No agent definitions match your search.</div>
+          </section>
+
+          <section class="page" id="feedback" aria-labelledby="feedback-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Human review</p>
+                <h1 id="feedback-title" tabindex="-1">PR Feedback</h1>
+                <p class="page-description">Triage only revision-bound comments that need a human disposition. Answer-only and resolved feedback stays in issue history.</p>
+              </div>
+              <span class="demo-tag">Illustrative data</span>
+            </div>
+            <div class="panel">
+              <div class="panel-heading"><h2>Needs triage</h2><span class="subtle-label">Human review stays in control</span></div>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr><th>Pull request</th><th>Comment</th><th>Reviewed revision</th><th>Disposition</th><th></th></tr></thead>
+                  <tbody>
+                    <tr data-searchable>
+                      <td><span class="primary-text">PR #248 · Config validation</span><span class="secondary-text">CF-1816</span></td>
+                      <td>“Please add a malformed-input case.”</td><td>rev 7 · confirmed</td><td><span class="status status-action">Needs triage</span></td>
+                      <td><button class="text-button" type="button" data-open-detail data-title="Feedback on PR #248" data-detail="Comment: Please add a malformed-input case.&#10;Reviewed revision: rev 7 (sample)&#10;Suggested disposition: Assess whether this is an in-scope repair.&#10;A scope change requires an authorized plan revision and new Preflight.">Inspect comment</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="empty-state" hidden>No feedback needs triage.</div>
+            </div>
+          </section>
+
+          <section class="page" id="profiles" aria-labelledby="profiles-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Inference configuration</p>
+                <h1 id="profiles-title" tabindex="-1">Model Profiles</h1>
+                <p class="page-description">Manage versioned inference assignments for agent types. Runs keep their assigned profile version pinned.</p>
+              </div>
+              <span class="demo-tag">Illustrative data</span>
+            </div>
+            <p class="role-note">The Model Profile Operator can create, test, activate, and roll back profiles through audited APIs. Provider secrets are not exposed; this preview is not connected to those APIs.</p>
+            <div class="dashboard-section-heading">
+              <h2>Profile versions</h2>
+              <button class="text-button" type="button" data-create-profile>Create profile</button>
+            </div>
+            <div class="profile-grid">
+              <article class="profile-card" data-searchable>
+                <div class="profile-topline"><h2>Planner</h2><span class="status status-active">Active</span></div>
+                <dl class="profile-meta">
+                  <div><dt>Profile version</dt><dd>planner · v1.4</dd></div>
+                  <div><dt>Target class</dt><dd>CPU endpoint</dd></div>
+                  <div><dt>Backend</dt><dd>Local llama.cpp</dd></div>
+                </dl>
+                <div class="profile-actions">
+                  <button class="text-button" type="button" data-edit-profile data-agent-type="Planner" data-profile-name="planner" data-profile-version="1.4" data-target-class="CPU endpoint" data-backend="Local llama.cpp">Edit</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Test planner profile" data-detail="No test was run. The Model Gateway is not connected in this preview.">Test</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Activate planner profile" data-detail="No activation was performed. A real activation requires an authorized, audited Model Profile Operator action and affects new runs only.">Activate</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Roll back planner profile" data-detail="No rollback was performed. Previous versions are not loaded in this preview.">Roll back</button>
+                </div>
+              </article>
+              <article class="profile-card" data-searchable>
+                <div class="profile-topline"><h2>Implementation</h2><span class="status status-active">Active</span></div>
+                <dl class="profile-meta">
+                  <div><dt>Profile version</dt><dd>implementation · v2.1</dd></div>
+                  <div><dt>Target class</dt><dd>GPU endpoint</dd></div>
+                  <div><dt>Backend</dt><dd>Local llama.cpp</dd></div>
+                </dl>
+                <div class="profile-actions">
+                  <button class="text-button" type="button" data-edit-profile data-agent-type="Implementation" data-profile-name="implementation" data-profile-version="2.1" data-target-class="GPU endpoint" data-backend="Local llama.cpp">Edit</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Test implementation profile" data-detail="No test was run. The Model Gateway is not connected in this preview.">Test</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Activate implementation profile" data-detail="No activation was performed. A real activation requires an authorized, audited Model Profile Operator action and affects new runs only.">Activate</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Roll back implementation profile" data-detail="No rollback was performed. Previous versions are not loaded in this preview.">Roll back</button>
+                </div>
+              </article>
+              <article class="profile-card" data-searchable>
+                <div class="profile-topline"><h2>Quality</h2><span class="status status-active">Active</span></div>
+                <dl class="profile-meta">
+                  <div><dt>Profile version</dt><dd>quality · v1.2</dd></div>
+                  <div><dt>Target class</dt><dd>CPU endpoint</dd></div>
+                  <div><dt>Backend</dt><dd>Local llama.cpp</dd></div>
+                </dl>
+                <div class="profile-actions">
+                  <button class="text-button" type="button" data-edit-profile data-agent-type="Quality" data-profile-name="quality" data-profile-version="1.2" data-target-class="CPU endpoint" data-backend="Local llama.cpp">Edit</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Test quality profile" data-detail="No test was run. The Model Gateway is not connected in this preview.">Test</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Activate quality profile" data-detail="No activation was performed. A real activation requires an authorized, audited Model Profile Operator action and affects new runs only.">Activate</button>
+                  <button class="text-button" type="button" data-open-detail data-title="Roll back quality profile" data-detail="No rollback was performed. Previous versions are not loaded in this preview.">Roll back</button>
+                </div>
+              </article>
+            </div>
+            <div class="empty-state" hidden>No profiles match your search.</div>
+          </section>
+
+          <section class="page" id="access" aria-labelledby="access-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Internal authorization</p>
+                <h1 id="access-title" tabindex="-1">Roles &amp; Access</h1>
+                <p class="page-description">Code Factory owns permissions and enforces them through its APIs. Authentication does not grant a role.</p>
+              </div>
+              <span class="demo-tag">Illustrative data</span>
+            </div>
+            <p class="role-note">GitHub OAuth is the selected V1 sign-in adapter only. The first Platform Administrator is bootstrapped out of band; the procedure and full role matrix remain open.</p>
+            <div class="panel">
+              <div class="panel-heading"><h2>Confirmed role boundaries</h2><span class="subtle-label">Assignment changes are audited</span></div>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr><th>Role</th><th>Confirmed authority</th><th>Explicit boundary</th><th></th></tr></thead>
+                  <tbody>
+                    <tr data-searchable>
+                      <td><span class="primary-text">Platform Administrator</span><span class="secondary-text">Internal Code Factory role</span></td>
+                      <td>Grant and revoke internal roles</td><td>Other platform permissions remain undecided</td>
+                      <td><button class="text-button" type="button" data-open-detail data-title="Platform Administrator" data-detail="Confirmed: grants and revokes internal Code Factory role assignments through authorized APIs.&#10;Auditing: every change is recorded.&#10;Open: broader platform permissions and first-admin bootstrap procedure.&#10;Authentication alone does not confer this role.">View boundary</button></td>
+                    </tr>
+                    <tr data-searchable>
+                      <td><span class="primary-text">Model Profile Operator</span><span class="secondary-text">Internal Code Factory role</span></td>
+                      <td>Create, test, activate, and roll back profiles</td><td>No provider secrets, RBAC administration, or cluster control</td>
+                      <td><button class="text-button" type="button" data-open-detail data-title="Model Profile Operator" data-detail="Confirmed: may create, test, activate, and roll back versioned model profiles through authorized Code Factory APIs.&#10;Cannot: access provider secrets, administer RBAC, or control the cluster.&#10;Role assignment is managed by the Platform Administrator and audited.">View boundary</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="empty-state" hidden>No roles match your search.</div>
+            </div>
+          </section>
+
+          <p class="footer-note">Standalone concept mockup · sample content only · no live data or write actions</p>
+        </main>
+      </div>
+    </div>
+
+    <dialog id="agent-editor-dialog" class="management-dialog" aria-labelledby="agent-editor-title">
+      <div class="dialog-header">
+        <h2 id="agent-editor-title">Agent definition</h2>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close agent editor">×</button>
+      </div>
+      <form id="agent-editor-form" class="management-form">
+        <div class="management-grid">
+          <label class="management-field">Agent type
+            <input id="agent-editor-type" name="agentType" type="text" required>
+          </label>
+          <label class="management-field">Definition version
+            <input id="agent-editor-version" name="version" type="text" placeholder="Version identifier" required>
+          </label>
+          <label class="management-field management-field-wide">Graph nodes
+            <textarea name="nodes" placeholder="Node names and responsibilities"></textarea>
+          </label>
+          <label class="management-field management-field-wide">Edges and routing
+            <textarea name="edges" placeholder="Transitions and conditional routes"></textarea>
+          </label>
+          <label class="management-field management-field-wide">Instructions
+            <textarea name="instructions" placeholder="Agent instructions"></textarea>
+          </label>
+          <label class="management-field management-field-wide">Tool bindings
+            <textarea name="tools" placeholder="Allowed tool identifiers"></textarea>
+          </label>
+          <label class="management-field">Input contract
+            <textarea name="inputContract" placeholder="Expected input"></textarea>
+          </label>
+          <label class="management-field">Output contract
+            <textarea name="outputContract" placeholder="Expected output"></textarea>
+          </label>
+        </div>
+        <p class="role-note">Model and endpoint assignments are managed separately in Model Profiles. This draft remains local to the preview.</p>
+        <p class="management-status" id="agent-editor-status" role="status" hidden></p>
+        <div class="management-actions">
+          <button class="text-button" type="button" data-close-dialog>Cancel</button>
+          <button class="text-button" type="submit">Preview draft</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="profile-editor-dialog" class="management-dialog" aria-labelledby="profile-editor-title">
+      <div class="dialog-header">
+        <h2 id="profile-editor-title">Model profile</h2>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close profile editor">×</button>
+      </div>
+      <form id="profile-editor-form" class="management-form">
+        <div class="management-grid">
+          <label class="management-field">Agent type
+            <select id="profile-editor-agent-type" name="agentType" required>
+              <option value="">Choose an agent type</option>
+              <option>Planner</option>
+              <option>Implementation</option>
+              <option>Quality</option>
+            </select>
+          </label>
+          <label class="management-field">Profile name
+            <input id="profile-editor-name" name="profileName" type="text" required>
+          </label>
+          <label class="management-field">Version
+            <input id="profile-editor-version" name="version" type="text" required>
+          </label>
+          <label class="management-field">Target class
+            <select id="profile-editor-target" name="targetClass" required>
+              <option value="">Choose a target</option>
+              <option>CPU endpoint</option>
+              <option>GPU endpoint</option>
+            </select>
+          </label>
+          <label class="management-field">Backend
+            <select id="profile-editor-backend" name="backend" required>
+              <option value="">Choose a backend</option>
+              <option>Local llama.cpp</option>
+            </select>
+          </label>
+          <label class="management-field">Endpoint or deployment reference
+            <input name="endpoint" type="text" placeholder="Not included in sample data">
+          </label>
+          <label class="management-field management-field-wide">Approved model identifier
+            <input name="model" type="text" placeholder="Not included in sample data">
+          </label>
+        </div>
+        <p class="role-note">Use approved endpoint and model references only. Never enter provider credentials here. This draft is not saved to a service.</p>
+        <p class="management-status" id="profile-editor-status" role="status" hidden></p>
+        <div class="management-actions">
+          <button class="text-button" type="button" data-close-dialog>Cancel</button>
+          <button class="text-button" type="submit">Preview profile</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="detail-dialog" aria-labelledby="dialog-title">
+      <div class="dialog-header">
+        <h2 id="dialog-title"></h2>
+        <button class="icon-button" type="button" id="dialog-close" aria-label="Close details">×</button>
+      </div>
+      <div class="dialog-body" id="dialog-body"></div>
+    </dialog>
+
+    <script>
+      const navigation = document.querySelectorAll("[data-page-target]");
+      const pages = document.querySelectorAll(".page");
+      const searchInput = document.getElementById("global-search");
+      const searchWrap = searchInput.closest(".search-wrap");
+      const queueIndicatorFilters = document.querySelectorAll("[data-queue-indicator-filter]");
+      const queueIssues = document.getElementById("queue-issues");
+      const queueIssueCount = document.getElementById("queue-issue-flow-count");
+      const clearQueueFilter = document.querySelector("[data-clear-queue-filter]");
+      const queueIssueSort = document.getElementById("queue-issue-sort");
+      const detailDialog = document.getElementById("detail-dialog");
+      const dialogTitle = document.getElementById("dialog-title");
+      const dialogBody = document.getElementById("dialog-body");
+      const agentEditorDialog = document.getElementById("agent-editor-dialog");
+      const agentEditorForm = document.getElementById("agent-editor-form");
+      const agentEditorType = document.getElementById("agent-editor-type");
+      const agentEditorVersion = document.getElementById("agent-editor-version");
+      const agentEditorStatus = document.getElementById("agent-editor-status");
+      const profileEditorDialog = document.getElementById("profile-editor-dialog");
+      const profileEditorForm = document.getElementById("profile-editor-form");
+      const profileEditorTitle = document.getElementById("profile-editor-title");
+      const profileEditorAgentType = document.getElementById("profile-editor-agent-type");
+      const profileEditorName = document.getElementById("profile-editor-name");
+      const profileEditorVersion = document.getElementById("profile-editor-version");
+      const profileEditorTarget = document.getElementById("profile-editor-target");
+      const profileEditorBackend = document.getElementById("profile-editor-backend");
+      const profileEditorStatus = document.getElementById("profile-editor-status");
+      const issueTitle = document.getElementById("issue-title");
+      const issueSummary = document.getElementById("issue-summary");
+      const issueStatus = document.getElementById("issue-status");
+      const issueTree = document.getElementById("issue-tree");
+      let activeQueueIndicatorFilter = "all";
+      let issueOriginPage = "work-queue";
+
+      const issueRecords = {
+        "CF-1842": {
+          key: "CF-1842",
+          title: "Retry webhook delivery",
+          summary: "Idempotency key handling",
+          status: {label: "Ready", className: "status-ready"},
+          iterations: [],
+          quality: {
+            title: "Integrated Quality",
+            status: {label: "Not reached", className: "status-not-started"},
+            description: "No integrated patch exists yet."
+          },
+          pullRequest: null
+        },
+        "CF-1837": {
+          key: "CF-1837",
+          title: "Add audit event export",
+          summary: "CSV export for authorized operators",
+          status: {label: "In progress", className: "status-running"},
+          iterations: [{
+            title: "Iteration 1 · current",
+            plan: {
+              title: "Plan revision 2",
+              status: {label: "Current", className: "status-running"},
+              description: "This is the plan revision pinned to the current work.",
+              preflight: {
+                title: "Preflight",
+                status: {label: "Accepted", className: "status-passed"},
+                description: "The matching plan revision was accepted before execution."
+              },
+              workItems: [{
+                title: "Export audit events",
+                status: {label: "In progress", className: "status-running"},
+                description: "Implement the authorized CSV export.",
+                attempts: [
+                  {
+                    title: "Attempt 1",
+                    status: {label: "Failed", className: "status-failed"},
+                    description: "Evidence: infrastructure/activity failure recorded and reconciled before retry."
+                  },
+                  {
+                    title: "Attempt 2",
+                    status: {label: "Running", className: "status-running"},
+                    description: "Evidence: attempt is active; required checks remain pending and are not passing."
+                  }
+                ]
+              }]
+            }
+          }],
+          quality: {
+            title: "Integrated Quality",
+            status: {label: "Not run", className: "status-not-started"},
+            description: "Quality runs after the integrated patch is ready."
+          },
+          pullRequest: null
+        },
+        "CF-1829": {
+          key: "CF-1829",
+          title: "Update project template",
+          summary: "Shared contract needs an owner",
+          status: {label: "Blocked", className: "status-blocked"},
+          iterations: [{
+            title: "Iteration 1 · current",
+            plan: {
+              title: "Plan revision 1",
+              status: {label: "Blocked", className: "status-blocked"},
+              description: "The plan cannot proceed until the shared contract has an owner.",
+              preflight: {
+                title: "Preflight",
+                status: {label: "Blocked", className: "status-blocked"},
+                description: "The required ownership boundary is unresolved."
+              },
+              workItems: [{
+                title: "Confirm shared contract owner",
+                status: {label: "Blocked", className: "status-blocked"},
+                description: "Waiting for a human assignment decision.",
+                attempts: []
+              }]
+            }
+          }],
+          quality: {
+            title: "Integrated Quality",
+            status: {label: "Not reached", className: "status-not-started"},
+            description: "Execution has not started, so there is no integrated patch to evaluate."
+          },
+          pullRequest: null
+        },
+        "CF-1816": {
+          key: "CF-1816",
+          title: "Add config validation",
+          summary: "Feedback is tied to the revision under human review.",
+          status: {label: "In review", className: "status-review"},
+          iterations: [{
+            title: "Iteration 1 · current",
+            plan: {
+              title: "Plan revision 2",
+              status: {label: "Current", className: "status-ready"},
+              description: "Plan changes create a new revision; retries remain separate execution attempts.",
+              preflight: {
+                title: "Preflight",
+                status: {label: "Accepted", className: "status-passed"},
+                description: "This verdict applies to this exact plan revision."
+              },
+              workItems: [
+                {
+                  title: "Validate supported keys",
+                  status: {label: "Complete", className: "status-passed"},
+                  description: "",
+                  attempts: [{
+                    title: "Attempt 2",
+                    status: {label: "Passed", className: "status-passed"},
+                    description: "Evidence: patch revision and required checks recorded for this attempt."
+                  }]
+                },
+                {
+                  title: "Reject malformed values",
+                  status: {label: "Complete", className: "status-passed"},
+                  description: "",
+                  attempts: [{
+                    title: "Attempt 1",
+                    status: {label: "Passed", className: "status-passed"},
+                    description: "Evidence: validation tests and check results linked to the work item."
+                  }]
+                }
+              ]
+            }
+          }],
+          quality: {
+            title: "Integrated Quality · patch revision 7",
+            status: {label: "Passed", className: "status-passed"},
+            description: "Quality validated the integrated patch and its evidence before publication."
+          },
+          pullRequest: {
+            title: "PR #248 · revision 7",
+            status: {label: "Human review", className: "status-review"},
+            description: "Review feedback is tied to the revision the reviewer saw.",
+            feedback: [
+              {
+                title: "“Please add a malformed-input case.”",
+                status: {label: "Needs triage", className: "status-action"}
+              },
+              {
+                title: "“Looks good; thanks.”",
+                status: {label: "Answer only", className: "status-ready"}
+              }
+            ]
+          }
+        }
+      };
+
+      function createTreeNode(node, isRoot = false) {
+        const item = document.createElement("li");
+        item.dataset.searchable = "";
+
+        const card = document.createElement("div");
+        card.className = isRoot ? "tree-node root" : "tree-node";
+
+        const heading = document.createElement("div");
+        heading.className = "tree-node-heading";
+        const title = document.createElement("span");
+        title.className = "tree-node-title";
+        title.textContent = node.title;
+        heading.append(title);
+
+        if (node.status) {
+          const badge = document.createElement("span");
+          badge.className = `status ${node.status.className}`;
+          badge.textContent = node.status.label;
+          heading.append(badge);
+        }
+        card.append(heading);
+
+        if (node.description) {
+          const description = document.createElement("p");
+          description.className = "tree-node-description";
+          description.textContent = node.description;
+          card.append(description);
+        }
+        item.append(card);
+
+        if (node.children?.length) {
+          const children = document.createElement("ol");
+          children.className = "tree-children";
+          node.children.forEach((child) => children.append(createTreeNode(child)));
+          item.append(children);
+        }
+        return item;
+      }
+
+      function createWorkItemNode(workItem) {
+        const attempts = workItem.attempts.length
+          ? workItem.attempts
+          : [{
+              title: "Attempts and evidence",
+              status: {label: "Not started", className: "status-not-started"},
+              description: "No execution attempt or evidence exists yet."
+            }];
+        return {
+          title: workItem.title,
+          status: workItem.status,
+          description: workItem.description,
+          children: attempts
+        };
+      }
+
+      function createIterationNode(iteration) {
+        const planChildren = [iteration.plan.preflight, ...iteration.plan.workItems.map(createWorkItemNode)];
+        return {
+          title: iteration.title,
+          description: "Plan changes create a new revision; retries remain separate execution attempts.",
+          children: [{
+            title: iteration.plan.title,
+            status: iteration.plan.status,
+            description: iteration.plan.description,
+            children: planChildren
+          }]
+        };
+      }
+
+      function renderIssue(issueKey) {
+        const issue = issueRecords[issueKey];
+        if (!issue) {
+          console.error(`No mockup data exists for issue ${issueKey}.`);
+          return;
+        }
+
+        issueTitle.textContent = `${issue.key} · ${issue.title}`;
+        issueSummary.textContent = "One parent issue groups iterations, plans, work items, attempts, evidence, Quality, and PR feedback.";
+        issueStatus.className = `status ${issue.status.className}`;
+        issueStatus.textContent = issue.status.label;
+
+        const iterations = issue.iterations.length
+          ? issue.iterations.map(createIterationNode)
+          : [{
+              title: "Planning · not started",
+              status: {label: "Not started", className: "status-not-started"},
+              description: "No iteration, plan revision, or work items exist yet."
+            }];
+        const pullRequest = issue.pullRequest
+          ? {
+              title: issue.pullRequest.title,
+              status: issue.pullRequest.status,
+              description: issue.pullRequest.description,
+              children: issue.pullRequest.feedback.length
+                ? issue.pullRequest.feedback
+                : [{
+                    title: "Review feedback",
+                    status: {label: "None", className: "status-not-started"},
+                    description: "No review feedback has been received."
+                  }]
+            }
+          : {
+              title: "PR · not published",
+              status: {label: "Not started", className: "status-not-started"},
+              description: "A PR is created only after integrated Quality passes."
+            };
+        const root = {
+          title: `Issue · ${issue.key}`,
+          status: issue.status,
+          description: `${issue.summary} · one parent task for this source issue.`,
+          children: [
+            ...iterations,
+            {
+              title: issue.quality.title,
+              status: issue.quality.status,
+              description: issue.quality.description
+            },
+            pullRequest
+          ]
+        };
+        issueTree.replaceChildren(createTreeNode(root, true));
+      }
+
+      function sortIssueFlow(issueList, sortControl) {
+        const entries = [...issueList.querySelectorAll(".dashboard-entry")];
+        entries.sort((left, right) => {
+          if (sortControl.value === "updated") {
+            return Number(left.dataset.updatedMinutes) - Number(right.dataset.updatedMinutes);
+          }
+          if (sortControl.value === "title") {
+            return left.dataset.sortTitle.localeCompare(right.dataset.sortTitle);
+          }
+          return Number(left.dataset.priority) - Number(right.dataset.priority);
+        });
+        entries.forEach((entry) => issueList.append(entry));
+      }
+
+      function showPage(pageId) {
+        navigation.forEach((item) => item.removeAttribute("aria-current"));
+        const navigationItem = document.querySelector(`[data-page-target="${pageId}"]`);
+        if (navigationItem) navigationItem.setAttribute("aria-current", "page");
+        pages.forEach((page) => {
+          page.hidden = page.id !== pageId;
+        });
+        searchWrap.hidden = pageId === "dashboard";
+        searchInput.value = "";
+        updateVisibleItems();
+        document.getElementById(pageId).querySelector("h1").focus();
+      }
+
+      function updateVisibleItems() {
+        const activePage = document.querySelector(".page:not([hidden])");
+        const query = searchInput.value.trim().toLocaleLowerCase();
+        const issueFilter = activePage.id === "work-queue" ? activeQueueIndicatorFilter : "all";
+        let visibleCount = 0;
+
+        activePage.querySelectorAll("[data-searchable]").forEach((item) => {
+          const matchesText = item.textContent.toLocaleLowerCase().includes(query);
+          const filterTags = item.dataset.issueFilters?.split(" ") ?? [];
+          const matchesIssueFilter = issueFilter === "all" || filterTags.includes(issueFilter);
+          item.hidden = !matchesText || !matchesIssueFilter;
+          if (!item.hidden) visibleCount += 1;
+        });
+
+        const issueList = activePage.id === "work-queue" ? queueIssues : null;
+        const countLabel = activePage.id === "work-queue" ? queueIssueCount : null;
+        if (issueList && countLabel) {
+          const totalIssues = issueList.querySelectorAll("[data-searchable]").length;
+          countLabel.textContent = visibleCount === totalIssues
+            ? `${totalIssues} open issues`
+            : `${visibleCount} of ${totalIssues} open issues`;
+        }
+
+        activePage.querySelectorAll("[data-search-panel]").forEach((panel) => {
+          const items = [...panel.querySelectorAll("[data-searchable]")];
+          panel.hidden = items.length > 0 && items.every((item) => item.hidden);
+        });
+
+        const emptyState = activePage.querySelector(".empty-state");
+        if (emptyState) emptyState.hidden = visibleCount !== 0;
+      }
+
+      function setQueueFilter(filter) {
+        activeQueueIndicatorFilter = filter;
+        queueIndicatorFilters.forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.queueIndicatorFilter === filter));
+        });
+        clearQueueFilter.hidden = filter === "all";
+        updateVisibleItems();
+      }
+
+      navigation.forEach((button) => {
+        button.addEventListener("click", () => {
+          showPage(button.dataset.pageTarget);
+        });
+      });
+
+      document.querySelectorAll("[data-page-link]").forEach((button) => {
+        button.addEventListener("click", (event) => {
+          event.preventDefault();
+          showPage(button.dataset.pageLink);
+        });
+      });
+
+      searchInput.addEventListener("input", updateVisibleItems);
+      queueIndicatorFilters.forEach((button) => {
+        button.addEventListener("click", () => {
+          setQueueFilter(button.dataset.queueIndicatorFilter);
+        });
+      });
+      clearQueueFilter.addEventListener("click", () => {
+        setQueueFilter("all");
+      });
+      queueIssueSort.addEventListener("change", () => {
+        sortIssueFlow(queueIssues, queueIssueSort);
+        updateVisibleItems();
+      });
+
+      document.querySelectorAll("[data-open-detail]").forEach((button) => {
+        button.addEventListener("click", () => {
+          dialogTitle.textContent = button.dataset.title;
+          dialogBody.textContent = button.dataset.detail;
+          detailDialog.showModal();
+        });
+      });
+
+      document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+        button.addEventListener("click", () => {
+          button.closest("dialog").close();
+        });
+      });
+
+      function openAgentEditor(agentType = "") {
+        agentEditorForm.reset();
+        agentEditorType.value = agentType;
+        agentEditorVersion.value = "";
+        agentEditorStatus.hidden = true;
+        agentEditorStatus.textContent = "";
+        document.getElementById("agent-editor-title").textContent = agentType
+          ? `New version · ${agentType}`
+          : "New agent definition";
+        agentEditorDialog.showModal();
+      }
+
+      document.querySelector("[data-create-agent]").addEventListener("click", () => {
+        openAgentEditor();
+      });
+
+      document.querySelectorAll("[data-edit-agent]").forEach((button) => {
+        button.addEventListener("click", () => {
+          openAgentEditor(button.dataset.agentType);
+        });
+      });
+
+      agentEditorForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        agentEditorStatus.textContent = "Draft preview only. Nothing was saved to a LangGraph source or service.";
+        agentEditorStatus.hidden = false;
+      });
+
+      function openProfileEditor(profile = null) {
+        profileEditorForm.reset();
+        profileEditorTitle.textContent = profile
+          ? `New version · ${profile.profileName} v${profile.profileVersion}`
+          : "Create model profile";
+        profileEditorAgentType.value = profile?.agentType ?? "";
+        profileEditorName.value = profile?.profileName ?? "";
+        profileEditorVersion.value = "";
+        profileEditorVersion.placeholder = "New version identifier";
+        profileEditorTarget.value = profile?.targetClass ?? "";
+        profileEditorBackend.value = profile?.backend ?? "";
+        profileEditorStatus.hidden = true;
+        profileEditorStatus.textContent = "";
+        profileEditorDialog.showModal();
+      }
+
+      document.querySelector("[data-create-profile]").addEventListener("click", () => {
+        openProfileEditor();
+      });
+
+      document.querySelectorAll("[data-edit-profile]").forEach((button) => {
+        button.addEventListener("click", () => {
+          openProfileEditor(button.dataset);
+        });
+      });
+
+      profileEditorForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        profileEditorStatus.textContent = "Draft preview only. Nothing was saved to a Model Gateway or profile service.";
+        profileEditorStatus.hidden = false;
+      });
+
+      document.querySelectorAll("[data-open-issue]").forEach((button) => {
+        button.addEventListener("click", () => {
+          issueOriginPage = button.closest(".page").id;
+          renderIssue(button.dataset.issueKey);
+          navigation.forEach((item) => item.removeAttribute("aria-current"));
+          document.querySelector(`[data-page-target="${issueOriginPage}"]`).setAttribute("aria-current", "page");
+          pages.forEach((page) => {
+            page.hidden = page.id !== "issue-detail";
+          });
+          searchWrap.hidden = false;
+          searchInput.value = "";
+          updateVisibleItems();
+          document.getElementById("issue-title").focus();
+        });
+      });
+
+      document.querySelector("[data-back-to-issues]").addEventListener("click", () => {
+        showPage(issueOriginPage);
+      });
+
+      document.getElementById("dialog-close").addEventListener("click", () => {
+        detailDialog.close();
+      });
+
+      detailDialog.addEventListener("click", (event) => {
+        if (event.target === detailDialog) detailDialog.close();
+      });
+
+      updateVisibleItems();
+    </script>
+  </body>
+</html>
