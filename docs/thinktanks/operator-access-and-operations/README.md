@@ -114,6 +114,13 @@ control.
   quotas, broader tenant policy, and the complete role/permission matrix
   remain open.
 
+Associated ADRs (derived design context only):
+[0007](../../ADR/0007-inference-profiles-and-run-pinning.md),
+[0008](../../ADR/0008-provider-neutral-identity-and-v1-roles.md), and
+[0010](../../ADR/0010-agent-definition-and-model-profile-boundary.md).
+Mockup presentation choices without an associated decision remain exploratory,
+and these links do not approve a live implementation.
+
 ## Workflow
 
 An authorized operator reads status through Code Factory APIs and projections;

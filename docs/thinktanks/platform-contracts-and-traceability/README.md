@@ -44,6 +44,15 @@ These are proposed logical boundaries, not a settled deployment topology.
   assign privileges.
 - Gate and audit evidence are discussed in [Gates and Evidence](../gates-and-evidence/README.md).
 
+Associated ADRs (derived design context only):
+[0005](../../ADR/0005-workflow-and-evidence-storage.md),
+[0007](../../ADR/0007-inference-profiles-and-run-pinning.md),
+[0008](../../ADR/0008-provider-neutral-identity-and-v1-roles.md),
+[0009](../../ADR/0009-repository-publication-and-human-review.md), and
+[0010](../../ADR/0010-agent-definition-and-model-profile-boundary.md). They do
+not settle the module, API, provider, topology, schema, or record-ownership
+questions that remain open.
+
 ## Workflow
 
 Provider adapters normalize external facts at module boundaries → Agents

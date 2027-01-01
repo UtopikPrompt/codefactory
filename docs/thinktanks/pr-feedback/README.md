@@ -19,6 +19,12 @@ merge authority remains separate from Factory execution.
 - Only an integrated Quality pass permits publication. Humans retain merge
   and issue-closure authority; neither action is automated in V1.
 
+Associated ADRs (derived design context only):
+[0003](../../ADR/0003-gate-sequencing.md) and
+[0009](../../ADR/0009-repository-publication-and-human-review.md). These links
+do not resolve the open feedback, provider, protocol, concurrency, or closure
+details.
+
 ## Workflow
 
 Integrated Quality pass → publish or update the PR → associate each comment

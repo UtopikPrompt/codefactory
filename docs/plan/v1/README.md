@@ -1,461 +1,928 @@
-# Code Factory V1 Delivery Plan
+# Code Factory V1 Implementation Plan
 
-**Status: DRAFT / PROPOSED / NOT IMPLEMENTATION APPROVAL.** Code Factory is not
-implemented. This document is self-contained: it defines the V1 outcome,
-scope, responsibilities, sequence, unresolved decisions, and acceptance
-criteria without requiring another project document to understand the plan.
+## Status and authority
 
-## Confirmed scope direction
+**Status: DRAFT / PROPOSED / NOT IMPLEMENTATION APPROVAL.** Code Factory is
+not implemented. This is the single authoritative V1 delivery and
+implementation plan; no companion phase plan is required.
 
-V1 must deliver every capability area explored for Code Factory, including
-areas previously described as deferred or production scope. That scope
-instruction does not approve a proposed technical design or authorize
-implementation.
+The source hierarchy is:
 
-Every capability below is in V1. Mutually exclusive implementation options
-(for example, different workflow runtimes) are alternatives to decide between,
-not systems to build simultaneously. The selected option for each area must be
-explicitly approved before its dependent implementation begins.
+1. [Thinktanks](../../thinktanks/README.md) are the source of truth for ADR
+   derivation. They contain accepted directions as well as open and proposed
+   material.
+2. [ADRs](../../ADR/README.md) are the source of truth for accepted
+   architecture in this plan.
+3. This plan translates that accepted architecture into delivery detail and
+   records unresolved dependencies. It is not evidence for architecture.
 
-## Confirmed behavior and design status
+Conflicts about accepted architecture resolve to the relevant ADR. Questions
+that an ADR does not settle retain the status of their originating thinktank.
+Business needs, C4 views, mockups, this plan, and the
+[Prior Feature Assessment](../../thinktanks/prior-feature-assessment/README.md)
+cannot promote open or proposed material into accepted architecture.
 
-The workflow direction is:
+Labels in this plan have these meanings:
 
-1. A task already marked `Ready` enters the Factory.
-2. A workflow orchestrator coordinates specialist domain planning.
-3. Preflight evaluates the plan before matching work executes.
-4. Quality validates executed work before PR publication.
-5. Human PR feedback returns to the Factory for triage and possible adjustment.
+| Label | Meaning |
+| --- | --- |
+| **ACCEPTED ARCHITECTURE** | Explicitly accepted within the stated scope of an ADR. It is not implementation approval. |
+| **DERIVED PLAN DETAIL** | A proposed way to implement accepted architecture. It requires phase approval. |
+| **PROPOSED** | A delivery choice with no complete accepted-architecture basis. |
+| **OPEN DEPENDENCY** | A missing decision or measurable contract that blocks dependent implementation. |
+| **IMPLEMENTATION APPROVED** | Explicit authorization for a bounded work package under the gate below. No V1 implementation currently has this status. |
 
-These five behaviors are resolved as workflow concepts, not implemented
-features. The detailed authority, input, evidence, and failure contracts below
-remain to be decided before dependent implementation.
+## Goal
 
-The recorded V1 intake behavior is GitHub Projects `Ready` as the sole
-eligibility signal and GraphQL polling as authoritative reconciliation. An
-optional verified webhook may accelerate discovery. GitHub Actions is
-temporary intake infrastructure only. One issue has one parent task; retries
-are revisions of that task. The minimum Project/issue snapshot is not yet
-defined. Moving out of `Ready` quiesces work: before a PR, cancel without
-creating one; after a PR exists, stop and leave that PR unchanged. `Ready`
-does not expire automatically. A Judge resolves material issue changes.
+Deliver one traceable, production-ready V1 from an issue explicitly marked
+`Ready` through coordinated planning, Preflight, isolated execution, Quality,
+PR publication, revision-bound human feedback, and operational control. The
+target includes the product implementation and the production engineering
+needed to build, test, deploy, operate, secure, recover, support, and release
+it. This is not a plan for a disposable proof of concept.
 
-The recorded actor rule says the issue creator/user sets `Ready`, while the
-Issue Manager owns authorized setter/revoker behavior and Project
-authorization. How those responsibilities interact must be resolved. No
-readiness decision may be inferred by Code Factory.
+For each delivered result, the system must preserve the source revision,
+accepted plan, run inputs, patch, actual check evidence, verdicts, publication
+confirmation, and any authorized follow-up.
 
-The user has selected **LangGraph for agent/graph execution and Temporal on
-Kubernetes as the durable workflow control plane**. Temporal dispatches bounded
-LangGraph activities; it does not execute graph nodes or route individual
-agents. The V1 storage direction is also selected: PostgreSQL for structured
-workflow state and evidence metadata, plus S3-compatible object storage for
-large evidence artifacts linked by stable references and hashes. These
-decisions do not approve implementation or settle schemas, storage providers,
-retention periods/deletion, backup schedules and recovery objectives, key
-management, access controls, worker topology, retry limits, detailed security
-policy, or deployment configuration. V1 keeps evidence-artifact and audit-
-record retention policies separate, encrypts and backs up PostgreSQL and
-object storage, and scopes tenant access in APIs and object keys. The V1
-execution unit is also selected: an ephemeral Kubernetes Job using Kata
-Containers for each accepted attempt; the exact cluster/runtime configuration
-and sandbox policy remain open. The Model Gateway's V1 inference backend is
-one or more locally hosted llama.cpp API endpoints. Each agent type binds to a
-named, versioned inference profile; the Gateway resolves that profile to a
-configured endpoint/deployment and approved model. V1 must allow profile
-assignments to be changed for testing without modifying agent code, including
-directing different agent types to CPU- or GPU-hosted inference targets.
-Additional external providers may be added later, but are not selected as V1
-backends. Agents cannot choose arbitrary providers, endpoints, or models.
-Each workflow run snapshots and pins its agent-type-to-profile-version
-assignments at start. Profile updates apply only to new runs; retries and
-resumes retain the run's pinned assignments. Only an authenticated,
-authorized operator may activate a new profile version; each change must be
-audited. Agents cannot edit profile definitions or assignments. The operator
-publishes profile versions through the Management Portal using authorized Code
-Factory APIs. Identity integration must remain provider-neutral; GitHub OAuth
-is the selected V1 sign-in adapter, not a Code Factory role system. The
-provider authenticates the user but grants no Code Factory permissions by
-itself. Authorization belongs to Code Factory and must not depend on
-GitHub-specific roles or team claims. Code Factory owns V1 role definitions,
-assignments, and API enforcement. The exact role/permission matrix, mapping
-from authenticated identities to internal principals, and Platform
-Administrator permissions beyond RBAC remain open. The Platform Administrator
-grants and revokes roles through the same Management Portal and authorized
-Code Factory APIs; each change is audited. Bootstrap the first Platform
-Administrator by a one-time out-of-band assignment to an internal Code Factory
-principal. Record the bootstrap in the audit trail; the exact provisioning
-procedure remains open.
+## Non-goals
 
-Earlier scope notes deferred Temporal, provider neutrality, callbacks and
-webhooks, multitenancy, Model Gateway implementation, merge, and closure. The
-current full-scope direction includes those capability areas. This changes
-scope, not their technical decisions or approval status.
+V1 implementation must not:
 
-## V1 outcome
+- infer, grant, or renew `Ready`;
+- let orchestration, model output, or a portal action substitute for a gate
+  verdict;
+- execute outside the accepted plan or publish without a matching integrated
+  Quality pass;
+- automate merge or issue closure;
+- give execution workers issue-provider, model-provider, gateway, or PR
+  credentials;
+- permit agents to select arbitrary inference providers, endpoints, or models;
+- implement additional issue or inference providers as accepted V1 scope merely
+  because they appear in thinktank exploration;
+- promote Prior Feature Assessment, mockup, or bounded-evolution proposals;
+- choose unresolved schemas, topologies, numeric limits, retention periods,
+  recovery objectives, quotas, or SLO values without a recorded decision; or
+- treat approval of this plan as authorization to write production code. A
+  bounded work package still requires the execution gate below.
 
-Given a software issue explicitly marked `Ready`, Code Factory produces a
-reviewable, validated patch, publishes it through the configured repository
-and pull-request workflow, and supports the human review and operational
-process around it.
+## Accepted architecture baseline
 
-The result must be traceable from the original issue and its observed revision
-through the accepted plan, executed changes, validation evidence, published
-patch, and any review-driven revision.
+The following baseline is the only architecture this plan treats as accepted:
 
-## Defined terms
+- [ADR-0001](../../ADR/0001-ready-intake-and-revocation.md): GitHub Projects
+  `Ready` is the V1 eligibility signal; authoritative GraphQL reconciliation
+  may be accelerated, not replaced, by a verified webhook. One issue retains
+  one parent task. Leaving `Ready` quiesces work.
+- [ADR-0002](../../ADR/0002-coordinated-domain-planning.md): an orchestrator
+  coordinates specialist domain plans, then assembles a coherent plan for
+  Preflight. Coordination does not grant gate authority.
+- [ADR-0003](../../ADR/0003-gate-sequencing.md): Preflight precedes matching
+  execution, and Quality precedes publication. Verdicts bind to the relevant
+  exact revisions.
+- [ADR-0004](../../ADR/0004-workflow-runtime.md): LangGraph executes agents and
+  graphs; Temporal on Kubernetes is the durable workflow control plane.
+- [ADR-0005](../../ADR/0005-workflow-and-evidence-storage.md): PostgreSQL holds
+  structured state and evidence metadata; S3-compatible object storage holds
+  large artifacts linked by stable references and hashes. Evidence and audit
+  retention policies are separate; storage is encrypted and backed up, with
+  tenant scope in APIs and object keys.
+- [ADR-0006](../../ADR/0006-isolated-execution-attempts.md): each accepted
+  attempt uses an ephemeral Kubernetes Job with Kata Containers, an
+  attempt-scoped workspace, no worker credentials, default-deny egress,
+  non-root execution, bounded resources, and cleanup.
+- [ADR-0007](../../ADR/0007-inference-profiles-and-run-pinning.md): V1
+  inference uses one or more locally hosted llama.cpp API endpoints through a
+  Model Gateway. Agent types bind to operator-activated versioned profiles;
+  each run pins its profile mapping. Additional external inference providers
+  and silent cross-provider fallback are not V1 selections.
+- [ADR-0008](../../ADR/0008-provider-neutral-identity-and-v1-roles.md): the
+  identity boundary is provider-neutral; GitHub OAuth is the V1 sign-in
+  adapter, while Code Factory owns authorization. Platform Administrator and
+  Model Profile Operator have the stated limited authorities and all role and
+  profile mutations are audited.
+- [ADR-0009](../../ADR/0009-repository-publication-and-human-review.md):
+  publication uses a provider-neutral repository/PR adapter, GitHub is the
+  preferred first adapter for a GitHub-hosted target, only integrated Quality
+  may authorize PR publication, and humans retain merge and closure authority.
+- [ADR-0010](../../ADR/0010-agent-definition-and-model-profile-boundary.md):
+  versioned agent-graph definitions remain separate from versioned model
+  profiles and their endpoint/model assignments.
 
-- **Ready:** The explicit GitHub Projects status that makes an issue eligible
-  for intake. Code Factory must not infer or grant readiness.
-- **Parent task:** The single Code Factory task for one source issue. Retries
-  and later work are revisions or iterations of this parent, not duplicate
-  parent tasks.
-- **Plan revision:** An immutable, reviewable plan containing the work scope,
-  owners, dependencies, and acceptance criteria for an iteration.
-- **Preflight:** The independent decision whether a specific plan revision may
-  proceed to execution.
-- **Quality:** The independent decision whether a specific patch and its
-  actual check evidence satisfy the accepted plan.
-- **Retry:** Repeating an eligible failed infrastructure or activity attempt
-  after reconciliation, within a finite budget.
-- **Rework:** Changing a plan or patch because of a gate result or human
-  feedback. Rework is not an infrastructure retry.
-- **Unknown outcome:** An operation whose completion cannot yet be confirmed.
-  It must be reconciled or blocked, never reported as success.
+## V1 outcome and scope boundary
 
-## Complete V1 scope
+**DERIVED PLAN DETAIL / PROPOSED:** Given an issue observed in GitHub Projects
+as `Ready`, the V1 target is a reviewable and validated patch published to its
+configured repository, with traceable human feedback and authorized follow-up.
 
-### Intake and planning
+The accepted V1 issue-intake choice is GitHub Projects. GitHub is the preferred
+first repository adapter for GitHub-hosted targets, but the actual repository
+binding remains configuration and open decisions. Jira, Azure DevOps, Linear,
+and other issue adapters are not V1 commitments in the current ADR set.
 
-- GitHub Projects `Ready` is the V1 eligibility source. GraphQL polling is
-  authoritative; verified webhooks may accelerate discovery but do not replace
-  reconciliation.
-- GitHub Actions is temporary intake infrastructure, not the target provider
-  contract. The V1 provider boundary must support the provider-neutral
-  capability described in this plan, including adapters for GitHub Issues,
-  Jira, Azure DevOps, and Linear.
-- Capture an immutable, revisioned Project/issue snapshot. The exact required
-  fields remain to be decided. Deduplicate repeated and delayed observations,
-  preserve the one-issue/one-parent-task rule, and treat later source changes
-  as new observations rather than silent replacement.
-- Moving an issue out of `Ready` immediately quiesces work. Before a PR exists,
-  cancel without creating a PR. After a PR exists, stop and leave that PR
-  unchanged. There is no automatic Ready expiry. The Judge resolves material
-  issue changes.
-- Decompose accepted issues into domain work items with named owners,
-  dependencies, shared contracts, and acceptance criteria. A fixed V1 domain
-  taxonomy is recorded as a partial decision; assignment, backup, delegation,
-  and escalation rules still require confirmation.
+The accepted V1 inference choice is local llama.cpp through the Model Gateway.
+Phase 1 establishes provider-neutral contracts and llama.cpp conformance
+requirements; Phase 3 is the phase that implements the accepted llama.cpp
+integration and exercises run-pinned profile resolution. Phase 1 must not be
+phrased as building or operating a live Model Gateway. Production endpoint,
+capacity, resilience, and deployment details remain open and block live
+production use.
 
-### Gates, execution, and inference
+### V1 milestones
 
-- Preflight evaluates the coherent plan revision before any matching work
-  executes. An unresolved conflict, missing owner, or changed plan input must
-  not pass by default.
-- Execute only work covered by the exact accepted plan. Agents receive bounded
-  work objectives, pinned inputs, and only the workspace permissions required
-  for that work.
-- Deliver a Model Gateway for model routing, backend credentials, call limits,
-  replay behavior, and normalized success, failure, or unknown outcomes.
-  Connect it to one or more locally hosted llama.cpp API endpoints for V1
-  inference. Bind each agent type to a named, versioned inference profile; the
-  Gateway resolves profiles to configured endpoints/deployments and approved
-  models. Profile assignments must be changeable for testing without modifying
-  agent code, including different CPU/GPU targets per agent type. Additional
-  external providers are not V1 selections. Inference output is not a gate
-  verdict, workflow transition, or repository action. Snapshot profile
-  versions at workflow-run start; profile changes affect new runs only, while
-  retries and resumes retain the original mapping. Do not silently fall back
-  across inference providers; return an explicit failure unless a separately
-  approved profile selects another provider.
-- Provide isolated repository workspaces, execution identity and egress
-  controls, provenance, cleanup, and incident handling. Use an ephemeral
-  Kubernetes Job with Kata Containers for each accepted attempt. Workers run
-  non-root and unprivileged, with no host mounts or sockets, no credentials,
-  default-deny egress, attempt-scoped workspaces, bounded resources, and cleanup.
-  Exact RuntimeClass, egress allowlists, enforcement, numeric limits, and
-  incident handling remain open.
-- Record actual check results as `PASS`, `FAIL`, `NOT_RUN`, or `ERROR`.
-  Missing, failed, errored, or unrun required checks cannot count as passing.
-- Quality validates both required work-item outputs and the integrated patch.
-  A verdict applies only to the exact plan, patch, evidence, and policy
-  revision it evaluated.
-- Retry only approved infrastructure/activity failures, after reconciliation
-  and within finite, durable budgets. Application failures go to rework or
-  blocking. A restart must not refill budgets or erase evidence.
+Production delivery has two distinct milestones:
 
-### Publication and human review
+1. **V1 functional completion (the MVP milestone)** demonstrates the accepted
+   workflow in a controlled environment. It is an implementation milestone,
+   not production or go-live approval.
+2. **V1 production readiness** additionally demonstrates secure deployment and
+   operations, CI/CD, tested recovery, accepted service objectives, capacity,
+   governance, support ownership, release/rollback, runbooks, and go-live
+   evidence. All Phase 6 production-readiness checks must pass before
+   production use.
 
-- Use a provider-neutral repository/PR adapter independently from the issue
-  provider. GitHub is the preferred first adapter for GitHub-hosted targets;
-  actual repository/provider binding remains configuration. Create or update a
-  PR only after integrated Quality passes.
-- Reconcile uncertain writes and protect concurrent PR updates; do not
-  overwrite a changed PR head without resolving the conflict.
-- Support review feedback and callbacks. Tie each comment to the PR and patch
-  revision the reviewer saw. Classify feedback as an answer, no-change,
-  in-scope repair, or scope change. Scope changes require an authorized plan
-  revision and another Preflight decision.
-- Keep merge and issue closure human-authorized in V1; do not automate either.
+Work may be staged, but earlier-phase deliverables must be designed toward the
+production target rather than leaving a disposable prototype for replacement.
 
-### Platform and operations
+## Flat execution plan
 
-- Deliver replaceable Issue Gateway, Agents, and Model Gateway contracts with
-  explicit public APIs, provider adapters, configuration boundaries, record
-  ownership, schema versions, and failure semantics.
-- Provide durable workflow state, revision-bound traceability, evidence and
-  audit retention, integrity controls, access rules, deletion, and export.
-- Provide the Management Portal using Code Factory APIs, status projections,
-  and telemetry. It must not bypass gates or depend on the Temporal or Dapr
-  operator UI. Use it as the authorized surface for profile-version and role
-  assignment changes; enforce permissions and audit both in the APIs, not only
-  in the UI.
-- Define and enforce Developer / Project Manager and Platform Administrator
-  access boundaries, including object scope, read versus control access,
-  privileged operations, and audit. V1 has a **Platform Administrator** role
-  authorized to grant and revoke internal Code Factory role assignments; its
-  broader platform permissions remain open. A separate **Model Profile
-  Operator** role may create, test, activate, and roll back model profiles. It
-  cannot access provider secrets, administer RBAC, or control the cluster.
-  Profile operators cannot grant privileges to themselves or others. Bootstrap
-  the first Platform Administrator out of band; subsequent role changes go
-  through the authorized Portal/API and are audited. The bootstrap procedure
-  and remaining role permissions remain open.
-- Deliver correlated logs, metrics, traces, alert ownership, and service-level
-  objectives. Numeric SLO targets must be decided before they can be treated
-  as acceptance criteria.
-- Keep evidence-artifact and audit-record retention policies separate. Encrypt
-  and back up PostgreSQL and object storage. Exact retention periods, key
-  management, backup schedules, and recovery objectives remain open.
-- Deliver an initial tenant-isolation boundary and tenant-aware cost and quota
-  controls. Enforce tenant scope in APIs and storage object keys. Exact
-  fairness, billing, quota limits, numeric targets, and broader policy remain
-  explicit decisions.
-- Deliver the selected LangGraph plus Temporal-on-Kubernetes runtime. Dapr
-  Workflow and Kubernetes Jobs with PostgreSQL checkpoints are not selected as
-  the durable workflow control plane for V1. Kubernetes Jobs using Kata
-  Containers are selected as the isolated execution unit. Store structured
-  workflow state and evidence metadata in PostgreSQL; store large evidence
-  artifacts in S3-compatible object storage and link them with stable
-  references and hashes.
+The authoritative ordered checklist is maintained in the
+[flat implementation plan](flat-implementation-plan.md).
 
-## Required records and contracts
+## Terms
 
-The following are the minimum logical records. Their exact schemas,
-serialization, and artifact-retention rules remain open. Structured records
-belong in PostgreSQL; large evidence artifacts belong in S3-compatible object
-storage and must be linked by stable references and hashes. Every revision
-must remain addressable; a verdict or evidence record must identify the exact
-inputs it covers.
+- **Parent task:** The one Code Factory task associated with one source issue.
+  Retries and rework produce revisions or iterations, not duplicate parents.
+- **Plan revision:** An immutable scope, owner, dependency, contract, and
+  acceptance-criteria record submitted to Preflight.
+- **Preflight:** The independent decision whether one exact plan revision may
+  execute.
+- **Quality:** The independent decision whether one exact patch and evidence
+  set satisfies the accepted plan.
+- **Retry:** Repetition of an explicitly eligible infrastructure/activity
+  failure after reconciliation and within a durable budget.
+- **Rework:** A plan or patch change caused by a gate or authorized human
+  feedback. It is not an infrastructure retry.
+- **Unknown:** An external outcome that cannot yet be confirmed. It must be
+  reconciled or blocked, never recorded as success.
+
+## Single execution gate and approval model
+
+**DERIVED PLAN DETAIL / PROPOSED:** The same gate applies to every phase and
+work package. This plan is not seven separate approvals and does not authorize
+implementation by itself.
+
+1. **Propose a bounded work package.** Identify its phase, accepted ADR
+   sources, deliverables, exclusions, dependencies, and affected security,
+   data, and operations boundaries.
+2. **Disposition every dependency.** Each dependency is `ACCEPTED`,
+   `PROPOSED`, `OPEN`, or `DEFERRED`. Any open item required by the work
+   package is a hard `BLOCKED` condition. A proposal has no implicit approval.
+3. **Approve the bounded implementation.** A named human authority explicitly
+   records scope, owner, revision, entry criteria, rollback, required evidence,
+   and the exact status `IMPLEMENTATION APPROVED`.
+4. **Implement and validate only that scope.** Evidence must identify
+   immutable inputs, tests, known limitations, and every acceptance criterion.
+5. **Exit or block.** The phase is `SATISFIED` only when all exit evidence
+   passes. Missing evidence, a scope change, or an unresolved dependency makes
+   it `BLOCKED`; no test-only or code-only shortcut is sufficient.
+
+There is no automatic transition from one phase to the next. Phase approval
+never authorizes a later phase. Later work uses this same gate and this
+authoritative plan; it does not require a redundant phase-specific plan unless
+the scope materially changes, in which case the plan must be revised.
+
+## Cross-cutting records and boundaries
+
+### Logical records
+
+The following are **DERIVED PLAN DETAIL / OPEN DEPENDENCY**. Exact schemas,
+ownership, serialization, and compatibility rules block use where they affect
+an implementation:
 
 | Record | Required meaning |
 | --- | --- |
-| **Issue snapshot** | Stable provider instance, project/item and issue identity; source revision; observed `Ready` value; and the issue/Project fields needed to plan and trace the task. The exact field set is a V1 decision. |
-| **Issue event** | Source and issue identity, changed subject and revision, event/delivery identity where available, and occurrence time. An event triggers reconciliation; it is not authorization to edit. |
-| **Task** | One parent per source issue; pinned intake snapshot; iteration and lifecycle state; target repository/base; current plan, patch, and PR references; agent-type-to-profile-version mapping pinned for each workflow run; budget use and blocker. |
-| **Work item** | Parent task and iteration; stable key; domain and accountable owner; dependency keys; criteria; state; output, evidence, and verdict references. |
-| **Plan** | Exact source snapshot, repository/base, scope, constraints, work items, dependencies, shared contracts, and acceptance criteria. A changed input requires a new plan revision. |
-| **Gate verdict** | Gate name, exact plan revision, evaluator and policy version, outcome, rationale, and findings. A Quality verdict also identifies the exact patch and evidence. |
-| **Execution evidence** | Work item or integration scope, attempt, pinned inputs, exact patch if produced, and actual results for every check (`PASS`, `FAIL`, `NOT_RUN`, `ERROR`). |
-| **Inference request/response** | Correlated request key, requesting agent type, purpose, input/output contract, inference profile ID and version, resolved endpoint/deployment and backend/model when known, usage when known, and explicit success, failure, or unknown outcome. |
-| **PR publication** | Task, destination, requested patch and matching integrated Quality verdict; external PR reference and confirmed published revision only after provider confirmation. |
-| **Review feedback** | PR and comment identity/revision, reviewed patch revision when known, context, disposition, rationale, and resulting work item or follow-up. Missing or ambiguous review context cannot authorize edits. |
-| **Policy change record** | Prior and new policy, evidence and method, threshold/formula, reason, affected scope, effective time, observed result, version/rollback, and actor or subsystem. |
+| Issue snapshot | Provider/project/issue identity, observed `Ready`, immutable source revision, and the fields needed to plan and trace. |
+| Issue event | Normalized changed subject and revision plus available provider delivery identity; it triggers reconciliation, not authority. |
+| Parent task | One parent per issue, pinned snapshot, iteration/state, plan/patch/PR references, run profile mapping, budgets, and blocker. |
+| Domain work item | Parent, iteration, stable key, owner, dependencies, criteria, state, output, evidence, and verdict references. |
+| Plan revision | Exact source snapshot, target/base, scope, constraints, owners, dependencies, shared contracts, and criteria. |
+| Gate verdict | Gate, exact inputs, evaluator and policy versions, result, rationale, and findings; Quality also binds patch and evidence. |
+| Execution evidence | Work-item/integration scope, attempt, pinned inputs, patch if produced, and actual `PASS`, `FAIL`, `NOT_RUN`, or `ERROR` checks. |
+| Inference record | Request key, agent type, purpose, pinned profile version, resolved endpoint/deployment/model when known, usage when known, and explicit outcome. |
+| Publication record | Task, destination, requested patch, matching Quality verdict, external reference, and provider-confirmed published revision. |
+| Review feedback | PR/comment and reviewed-patch revisions, context, disposition, rationale, and authorized follow-up. |
+| Policy/profile change | Prior/new version, evidence, authority, affected scope, effective time, outcome, and rollback reference. |
+
+Structured records belong in PostgreSQL; large evidence belongs in compatible
+object storage linked by stable references and hashes. A reference or digest is
+not evidence that bytes exist or that an operation was authorized. Mutable
+`latest` aliases are invalid gate or replay inputs.
 
 ### Logical interfaces
 
-These names describe required boundaries, not approved network services or
-final method signatures.
+These are **DERIVED PLAN DETAIL / PROPOSED**, not settled services or method
+signatures:
 
-| Interface | Required operations and constraints |
+| Interface | Authority and constraints |
 | --- | --- |
-| **Issue Gateway** | List eligible issues, read an exact source revision, and read normalized changes. Provider identity, cursors, and delivery IDs are scoped to a configured source. An unavailable historical revision cannot be replaced silently with the latest issue. |
-| **Agent Workflow** | Reconcile a configured source and read an authorized task with trace references. It does not accept caller-supplied gate outcomes or arbitrary direct-execution requests. |
-| **Gate Provider** | Evaluate an exact plan for Preflight and an exact plan/patch/evidence set for Quality. It does not edit the repository, publish a PR, or advance workflow state. Missing verdicts and service errors are not acceptance. |
-| **Model Gateway** | Accept an inference request with an idempotency key and approved agent-type profile; resolve the run-pinned profile version to its configured endpoint/deployment and backend/model, then return a correlated response or normalized failure/unknown outcome. Only an authenticated, authorized operator can activate profile versions, and each activation is audited; agents cannot change profiles. The Gateway owns backend credentials; it cannot change workflow state, issue gate verdicts, or publish. |
-| **Repository workspace interface** | Resolve a base, prepare a bounded workspace with pinned inputs, collect actual evidence, integrate outputs, and release the workspace. It cannot widen accepted scope or publish a PR. |
-| **Repository/PR adapter** | Create/update a PR with idempotency and expected-head protection; read PR state and feedback; reconcile uncertain writes. It acts only under the approved publication policy. |
+| Issue Gateway | List eligible source observations, read an exact revision, and normalize change. It cannot grant `Ready` or silently substitute latest for unavailable history. |
+| Workflow coordinator | Reconcile observations, coordinate planning, and persist transitions. It cannot issue a gate verdict or accept arbitrary direct execution. |
+| Gate Provider | Evaluate exact Preflight or Quality inputs. It cannot edit, execute, publish, or advance state; failure and unknown are non-pass. |
+| Model Gateway | Resolve a run-pinned approved profile to a configured llama.cpp endpoint, own backend credentials, and return correlated normalized outcomes. It cannot choose arbitrary models/providers, alter state, issue verdicts, or publish. |
+| Workspace port | Resolve a base, prepare a bounded workspace, capture evidence, integrate validated outputs, and release it. It cannot widen scope or publish. |
+| Repository/PR adapter | Publish with idempotency and expected-revision protection, read state/feedback, and reconcile ambiguous writes. It cannot merge or close. |
+| Identity/Management API | Map external authentication to internal principals, authorize role/profile operations, and audit them. It cannot infer permissions from provider claims. |
 
-## Lifecycle and transitions
+### Security, data, and operations baseline
 
-The proposed parent-task lifecycle is:
+Every phase inherits these boundaries:
 
-`READY → PLANNING → PREFLIGHT_REVIEW → ACCEPTED → EXECUTING → QUALITY_REVIEW → VALIDATED → PR_IN_REVIEW`
+- isolate issue, model, workspace, and publication credentials;
+- keep secrets, credentials, prompt bodies, and sensitive issue/repository data
+  out of general logs and correlation fields;
+- deny cross-tenant or ambiguous scope by default in APIs and storage keys;
+- reconcile ambiguous external writes before retry; if no safe reconciliation
+  exists, block;
+- persist retry eligibility and budgets across restarts;
+- separate retryable infrastructure failure from application rework;
+- retain gate, plan, evidence, profile, and patch revisions without rewriting
+  history;
+- make rollback versioned and auditable without deleting evidence or widening
+  permissions; and
+- require API enforcement for portal operations; the UI is not a security
+  boundary.
 
-- Preflight `ACCEPT` permits only the matching plan revision to execute.
-  `REVISE` returns to planning if authorized and within budget; `BLOCK` stops
-  progress with a reason.
-- Quality `PASS` applies only to the exact patch and evidence reviewed.
-  `REVISE` routes an in-scope fix to execution or a scope/criteria change to
-  authorized replanning and another Preflight review. `BLOCK` stops progress.
-- Actionable PR feedback enters `ADJUSTMENT_PENDING`. In-scope work returns to
-  execution and Quality; changed scope returns to planning and Preflight.
-  Clarification or authority gaps remain blocked until resolved.
-- `BLOCKED` can occur at any stage. Resume requires an authorized clearance
-  and continues at the affected stage; it never substitutes for a gate verdict.
-- A new plan, patch, source, or applicable policy revision cannot reuse a
-  verdict whose inputs no longer match.
-- Work items progress from `PENDING` to `READY`, `EXECUTING`,
-  `QUALITY_REVIEW`, and `VALIDATED`. A work item is `READY` only when its
-  accepted scope and required validated dependency outputs are pinned.
-- A PR is pending until the provider confirms the requested patch revision.
-  During an update, its previous confirmed revision remains distinct from the
-  requested revision.
+Exact threat model, data classification, key management, retention periods,
+backup/RPO/RTO, runtime limits, incident policy, SLOs, quotas, and costs remain
+**OPEN DEPENDENCIES**.
 
-These states are a proposed V1 contract; confirm exact transition rules and
-external status mappings before implementation.
+## Production-readiness workstream
 
-## Responsibilities and authority
+The following requirements apply throughout delivery. They are **DERIVED PLAN
+DETAIL / BLOCKING PROPOSALS** unless a cited ADR accepts a narrower direction.
+They require accepted ADR or proposal decisions before dependent production
+work is authorized.
 
-| Participant or component | Responsibility | Must not do |
+### Implementation and test strategy
+
+- Deliver production code, schemas and migrations, provider adapters, APIs,
+  controllers, deployment assets, and operator surfaces through approved work
+  packages; mockups and demonstrations are not product substitutes.
+- Maintain unit, contract, integration, deterministic end-to-end, security,
+  failure-injection, concurrency, recovery, performance, upgrade, and rollback
+  tests. Each result must identify tested source/configuration revisions and
+  environment.
+- Separate deterministic contract assertions from variable live-model output;
+  model prose variability is not an orchestration pass.
+- Test GitHub outage and lag, duplicate events, revocation, stale revisions,
+  concurrent PR writes, unknown outcomes, restarts, Temporal recovery,
+  interrupted attempts, llama.cpp unavailability, profile changes, storage
+  failure, quota exhaustion, and tenant-boundary attacks.
+
+### CI/CD, supply chain, and configuration
+
+- Define CI/CD for pull-request checks, artifact creation, trusted provenance,
+  immutable versioning, promotion, migration, deployment, verification, and
+  rollback. Platform, registry, signing, and approval choices require
+  accepted decisions.
+- Pin and inventory dependencies, base/tool images, agent definitions, tool
+  bundles, and model profiles. Define vulnerability and license scanning,
+  exception handling, patch SLAs, provenance, and update ownership.
+- Keep secrets out of source, images, logs, and build output. Select secret
+  management, rotation, least-privilege identities, encrypted configuration,
+  and emergency revocation. Issue, inference, workspace, and publication
+  credentials must remain separate.
+- Deploy from reviewed infrastructure/configuration changes with environment
+  separation, drift detection, admission policy, and an auditable source-to-
+  artifact-to-deployment chain.
+
+### Reliability, observability, and capacity
+
+- Select SLIs, SLOs, alert thresholds and windows, paging severity, on-call
+  ownership, escalation, and error-budget policy only through recorded
+  decisions. Alerts must retain safe authoritative identifiers, not secrets or
+  sensitive payloads.
+- Exercise process, pod, node, Temporal, database, object-storage, Kubernetes,
+  network, and llama.cpp disruption. Restart and retry must preserve budgets,
+  idempotency, exact revisions, evidence, and pinned profiles.
+- Establish backup, encryption, restore verification, and recovery procedures
+  for PostgreSQL and object storage. Accepted RPO, RTO, retention, deletion,
+  integrity, and disaster-recovery exercises block production.
+- Model and test capacity for intake, planning, concurrent workflows and
+  attempts, Temporal activities, database/evidence volume, inference
+  concurrency, PR operations, and tenants. Validate saturation, fairness,
+  backpressure, quota, and cost controls against accepted targets.
+- Publish runbooks for dependency outage, degraded inference, retry
+  exhaustion, revocation, unknown publication, evidence corruption, credential
+  exposure, restore, migration failure, rollback, and security incidents.
+
+### Security, tenancy, and ownership
+
+- Complete a threat model covering providers, prompts/output, supply chain,
+  Kubernetes/Kata boundaries, egress, secrets, storage, portal, tenants,
+  privilege transitions, evidence integrity, and insider misuse. Security
+  review and adversarial testing are required before go-live.
+- Enforce tenant scope at identity, API, workflow, query, storage-key,
+  observability, support, backup/restore, and export boundaries. Select quota,
+  fairness, cost attribution, abuse control, and administrative override
+  policy.
+- Assign accountable owners for product, security, privacy/data, platform,
+  infrastructure, provider integrations, inference, on-call, release, and
+  business go/no-go. Named operational ownership is a go-live criterion,
+  independent of technical permission.
+
+### Release and documentation
+
+- Support repeatable environment provisioning, accepted upgrade availability,
+  schema migration/rollback, artifact promotion, staged exposure, smoke tests,
+  rollback criteria, and post-deployment verification.
+- Define release notes, compatibility, support, deprecation, emergency rollback,
+  break-glass, and residual-risk policy. Rollback cannot destroy evidence,
+  rewrite history, or revive revoked credentials.
+- Deliver user, operator, administrator, security, incident, API, deployment,
+  backup/recovery, upgrade, troubleshooting, and provider configuration
+  documentation. Documentation must match the shipped revision and have owners.
+
+## Phase 0 — Decisions and baseline
+
+**Production target:** These decisions are the entry baseline for a supported
+production system, not merely for prototype contracts.
+
+### Purpose and dependencies
+
+Establish a dependency and authority baseline before any production coding.
+This phase has no predecessor, but every later work package depends on its
+decision inventory.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. A source-cited baseline mapping each accepted ADR decision to scope,
+   limitations, and candidate work package.
+2. A decision register for each required plan contract with owner, source,
+   state, blocker, evidence method, and superseding revision.
+3. Approved first-phase schemas and compatibility policy only where necessary
+   for Phase 1, including canonical identities, revision references, and
+   failure outcomes.
+4. A phase-by-phase authority and credential matrix, threat-model outline, and
+   data-classification/redaction boundary.
+5. Explicit dispositions for repository target binding, issue snapshot,
+   domain ownership, gate inputs/evaluators, runtime configuration, profile
+   contents/assignments, retry classes, provider concurrency, roles, operations,
+   retention, and recovery dependencies.
+6. A release evidence inventory defining what can pass with deterministic
+   doubles versus what requires a controlled integration environment.
+7. A production decision backlog and ownership map covering CI/CD, deployment,
+   secrets, observability, SLOs, backup/recovery, disaster behavior, tenant
+   quota/cost, capacity, threat modeling, supply chain, support,
+   release/rollback, documentation, and go-live authority.
+8. A test strategy spanning unit through disaster and release validation, with
+   evidence, environment, and ownership defined.
+
+### Acceptance checks
+
+- Every proposed requirement has an ADR citation or an explicit open/proposed
+  label and originating thinktank reference.
+- Every dependency required by Phase 1 is accepted or safely deferred with
+  proof that Phase 1 does not depend on it.
+- No provider, schema, numeric limit, role permission, or topology is inferred
+  from a thinktank proposal.
+- The initial execution authorization request is bounded to Phase 1.
+
+### Security, data, and operations boundaries
+
+Phase 0 selects no production secrets or endpoints. It defines how secrets will
+be separated, which data classes require redaction, and who owns incident and
+recovery decisions. It also records which audit and evidence policies remain
+distinct.
+
+### Phase exit
+
+Exit only when the Phase 1 dependency set is decision-complete, production
+blockers have named owners, and its work package receives explicit
+`IMPLEMENTATION APPROVED`. Otherwise Phase 1 remains `BLOCKED`.
+
+### Unresolved ADR dependencies
+
+All limitations listed in ADRs 0001–0010 remain visible; Phase 0 closes only
+the subset needed for the bounded Phase 1 work package.
+
+## Phase 1 — Contracts and trust foundations
+
+### Purpose and dependencies
+
+Create the smallest versioned, deterministic, testable contract and authority
+baseline without implementing the end-to-end product. Entry depends on Phase 0
+approval and an accepted Phase 1 work package.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. Versioned logical contracts and failure taxonomy for the Issue Gateway,
+   coordinator, Gate Provider, Model Gateway, workspace port, repository/PR
+   adapter, identity/management boundary, and persistence records.
+2. Canonical contract fixtures for source snapshots, tasks, plans, verdicts,
+   work outputs/evidence, pinned profiles, publication, feedback, and policy or
+   role/profile changes.
+3. An authority and credential-boundary matrix proving that no component
+   inherits another component's permission.
+4. Deterministic contract checks for stale revision, duplicate delivery,
+   idempotency, unknown external outcome, authorization denial, exact-input
+   matching, and profile pinning.
+5. A provider-neutral Model Gateway contract plus llama.cpp conformance
+   requirements: local endpoint/deployment/model resolution, normalized
+   outcomes, no silent provider fallback, and run-pinned profile references.
+   This phase does not deliver or configure a live llama.cpp backend.
+6. Safe observability field conventions limited to identifiers, versions,
+   state, outcome, budgets, and diagnostics that exclude secrets and sensitive
+   payloads.
+7. Source traceability for every accepted, proposed, and open contract.
+8. A completion record listing decisions satisfied, blocked or deferred items,
+   tests, limitations, rollback, and later authorization requests.
+9. A test-harness and CI contract for deterministic checks, fixture provenance,
+   compatibility, machine-readable evidence, and documentation validation.
+   Concrete CI, artifact, signing, and supply-chain choices remain blocking
+   decisions where their work is required.
+
+Package and service paths are not settled. Contract documentation and fixtures
+may be placed only in paths chosen and versioned by the approved work package.
+
+### Acceptance checks
+
+- Older source/plan/patch/profile references return a typed stale-revision
+  result; the contract never silently substitutes a newer input.
+- Duplicate delivery or repeated command execution preserves one authoritative
+  operation through idempotency and records reconciliation.
+- Caller-supplied gate, publication, or direct-execution authority is rejected.
+- Retry and resume return the same run-pinned profile mapping; profile changes
+  affect only new runs.
+- Unknown external operations remain `FAILURE` or `UNKNOWN`, not success.
+- Publication denies a Quality verdict bound to a different plan, patch,
+  policy, or evidence revision.
+- Privileged role/profile operations by an unapproved principal return an
+  auditable denial.
+- Conflicting, missing, or cross-tenant scope is denied; no default tenant is
+  inferred.
+- Required check results distinguish `PASS`, `FAIL`, `NOT_RUN`, and `ERROR`;
+  absent, errored, or unrun checks cannot satisfy a pass.
+- Contract behavior is deterministic; live provider/model variability may be
+  supplementary evidence only.
+
+### Security, data, and operations boundaries
+
+Phase 1 creates a trust model and adversarial fixtures, not a deployed security
+claim. Execution, issue, model, and publication credentials remain separate and
+are never represented as contract evidence. Rollback selects an earlier
+immutable contract version or disables an unused activation; it never rewrites
+history or deletes evidence.
+
+### Phase exit
+
+Exit when all Phase 1 deliverables and checks pass and no dependent Phase 1
+item is open. A later phase may begin only through a new invocation of the
+single approval gate.
+
+### Unresolved ADR dependencies
+
+Snapshot and event schemas; record ownership; module/API topology; exact gate
+inputs and evaluator behavior; role matrix/bootstrap; profile schema and
+assignment; repository binding; RuntimeClass/limits; and retention/recovery
+remain open unless explicitly accepted in Phase 0 for a bounded contract.
+
+## Phase 2 — Intake and domain planning
+
+### Purpose and dependencies
+
+Implement GitHub Projects intake, source revision handling, revocation, and
+coordinated domain planning. Entry depends on Phase 1 contract approval and
+accepted schemas for intake, task, and plan records.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. Authoritative GraphQL polling, with a verified webhook allowed only as a
+   discovery accelerator.
+2. One-parent-task creation/resumption, immutable snapshots, duplicate
+   observation handling, exact source revision reads, and material-change
+   reconciliation.
+3. Pre-PR revocation cancellation and post-PR quiescence while preserving the
+   existing PR unchanged.
+4. Domain-plan creation with explicit owners, dependencies, shared contracts,
+   and acceptance criteria, assembled into one coherent revision for Preflight.
+5. Missing-owner, unavailable-owner, conflict, and source-change blocking or
+   escalation according to an approved Phase 0 decision.
+6. Adapter contract tests using deterministic doubles and a controlled GitHub
+   reconciliation test.
+
+Additional issue-provider adapters require separate architecture and scope
+approval; they are not promised by this phase.
+
+### Acceptance checks
+
+- Only an issue currently observed as `Ready` creates eligible work.
+- Repeated poll/webhook delivery does not create duplicate parents or regress a
+  confirmed revision.
+- Historical snapshot unavailability blocks rather than falling back to latest.
+- Revocation before publication produces no PR; after publication it stops work
+  and leaves the PR unchanged.
+- Every submitted plan has explicit ownership, dependencies, criteria, and no
+  unresolved conflict.
+- Material source change resolution records the exact affected revision and
+  requires the appropriate plan revision or block.
+
+### Security, data, and operations boundaries
+
+The intake adapter has only source-read credentials and cannot write repository
+or model systems. Snapshots and normalized events are tenant-scoped. Polling,
+webhook verification, cursor recovery, deduplication, and source outage
+behavior have measurable operational criteria only after those values are
+accepted.
+
+### Phase exit
+
+Exit when approved GitHub intake, revocation, and planning scenarios pass and
+only coherent, revision-bound plans can reach Preflight.
+
+### Unresolved ADR dependencies
+
+Minimum snapshot/transition fields; reconciliation/invalidation detail;
+assignment, backup, delegation, and escalation; Judge authority for material
+changes; and broader provider contracts remain open.
+
+## Phase 3 — Gates, execution, recovery, and inference
+
+### Purpose and dependencies
+
+Implement the accepted control-plane and execution choices: independent gates,
+Temporal/LangGraph workflow control, isolated attempts, Model Gateway, local
+llama.cpp inference, recovery, and rework. Entry depends on accepted gate,
+runtime, workspace, storage, profile, and security policies.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. Preflight and Quality evaluation on exact revisions, with non-pass behavior
+   for missing, errored, incomplete, or failed inputs.
+2. Temporal workflows that dispatch bounded LangGraph activities while keeping
+   durable state, timers, waits, budgets, and recovery in the control plane.
+3. Ephemeral Kata-backed Kubernetes Jobs, attempt-scoped workspaces, pinned
+   inputs/tools, scope validation, cleanup, and evidence capture.
+4. Model Gateway implementation resolving run-pinned profiles to one or more
+   configured local llama.cpp API endpoints, with CPU/GPU target changes made
+   by profile assignment rather than agent-code change.
+5. Profile activation checks, backend credential ownership, normalized
+   success/failure/unknown inference outcomes, and no silent cross-provider
+   fallback.
+6. Bounded infrastructure/activity retry, explicit application rework, durable
+   budgets, restart recovery, and operator-visible blockers.
+7. Actual per-check evidence and integrated patch/evidence assembly.
+8. Recovery and concurrency scenarios for interruption, duplicate dispatch,
+   unknown provider/model outcome, profile update mid-run, and resume.
+
+### Acceptance checks
+
+- Preflight cannot authorize a different or changed plan revision.
+- No accepted work executes without matching plan acceptance.
+- Attempts have no host mounts/sockets or credentials, run non-root, default
+  to denied egress, and are cleaned up after terminal outcomes.
+- A new profile activation changes new runs only; retries and resumes use the
+  original mapping.
+- llama.cpp requests resolve through approved profiles; agents cannot supply an
+  arbitrary endpoint, model, or provider.
+- `NOT_RUN`, `ERROR`, missing evidence, or mismatched evidence cannot count as
+  Quality pass.
+- Restart cannot refill retry budgets or erase attempts.
+- Unknown inference, activity, or write outcomes reconcile or block; application
+  failures route to rework rather than infrastructure retry.
+- Integrated Quality binds the exact plan, patch, evidence, policy, and pinned
+  profile references required by its accepted contract.
+
+### Security, data, and operations boundaries
+
+Workers receive attempt-scoped repository access only, not issue/model/gateway
+publication credentials. RuntimeClass, enforcement, egress allowlists, resource
+limits, model data handling, secrets delivery, and incident response must be
+accepted before live execution. Telemetry excludes secrets and sensitive
+payloads. Backup/recovery and SLO values must be tested only against accepted
+targets.
+
+### Phase exit
+
+Exit when an approved plan can execute in a bounded isolated attempt, obtain
+controlled llama.cpp inference, recover durably, and reach only matching
+Quality verdicts under the selected retry and rework policies.
+
+### Unresolved ADR dependencies
+
+Evaluator identity and failures; exact evidence; service/activity boundaries;
+RuntimeClass/enforcement; resource and retry values; recovery guarantees;
+profile schema/contents/assignment; endpoint topology; model data policy; and
+incident handling.
+
+## Phase 4 — Publication and human review
+
+### Purpose and dependencies
+
+Deliver Quality-gated PR publication, safe update/reconciliation, revision-bound
+feedback, and authorized return paths. Entry depends on Phase 3 integrated
+Quality evidence and accepted publication/repository contracts.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. Provider-neutral repository/PR adapter with a GitHub implementation for an
+   explicitly configured GitHub target.
+2. Idempotent create/update operations, expected-head preconditions, and safe
+   unknown-write reconciliation.
+3. Publication records that remain requested/unconfirmed until provider
+   confirmation of the exact revision.
+4. Revision-bound comment ingestion and a triage record distinguishing answer,
+   no change, in-scope repair, scope change, or blocked authority.
+5. In-scope repair path to execution and Quality; scope-changing path to an
+   authorized plan revision and Preflight.
+6. Explicit human merge and issue-closure boundaries: neither is automated.
+
+### Acceptance checks
+
+- No PR create/update occurs without a matching integrated Quality pass.
+- Concurrent head changes cannot be silently overwritten.
+- An unknown write is reconciled or blocked, never treated as success.
+- Every feedback record identifies the PR and reviewed patch revision when
+  available.
+- Ambiguous or missing review context cannot authorize edits.
+- In-scope feedback re-runs the required execution/Quality path; scope-changing
+  feedback also re-runs authorized planning and Preflight.
+- Adapter, user, reviewer, and model/agent identities cannot merge or close
+  through a factory path in V1.
+
+### Security, data, and operations boundaries
+
+Publication credentials are isolated from execution and intake. PR operations
+carry tenant, destination, expected revision, idempotency, and authority
+metadata. Comment access and retention follow the accepted data policy. Alerts
+distinguish publication rejected, pending, unknown, reconciled, and confirmed.
+
+### Phase exit
+
+Exit when a Quality-passing patch is safely published and revision-bound
+feedback follows the correct rework or block path without automated merge or
+closure.
+
+### Unresolved ADR dependencies
+
+Actual repository/provider binding, adapter protocol and topology, concurrency
+semantics, feedback disposition, authority for deciding scope change, callback
+behavior, and detailed closure policy.
+
+## Phase 5 — Identity, deployment, and production operations
+
+### Purpose and dependencies
+
+Provide authorized operator access and production-operational controls without
+making the portal a bypass for workflow or policy. Entry depends on accepted
+identity, authorization, audit, telemetry, storage, tenancy, quota, and
+operational decisions.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. Provider-neutral identity mapping with GitHub OAuth as the V1 sign-in
+   adapter and Code Factory-owned role enforcement.
+2. Authorized, audited role grant/revocation and Platform Administrator
+   bootstrap procedures.
+3. Model Profile Operator controls for create/test/activate/rollback under the
+   accepted separation of roles; agents and profile operators cannot grant
+   privileges or access backend secrets.
+4. Management Portal read projections and privileged operations implemented only
+   through authorized Code Factory APIs; no gates are bypassable in the UI.
+5. Separate agent-definition and model-profile configuration lifecycles under
+   approved APIs.
+6. Correlated logs, metrics, traces, alert ownership, SLO measurements,
+   evidence/audit access, retention, backup, export, deletion, and recovery
+   procedures.
+7. Tenant-aware API and object-key enforcement, quotas, cost attribution, and
+   fairness controls after values and policy are accepted.
+8. Operational runbooks for dependency outage, blocked work, unknown
+   publication, profile rollback, storage recovery, revocation, and security
+   incident response.
+9. A production CI/CD and release path: pull-request gates, dependency and
+   artifact scanning, provenance/signing, immutable promotion, migration
+   control, deployment verification, rollback, and emergency release authority.
+10. Repeatable environment provisioning, secret management and rotation,
+    capacity/performance controls, backup/restore automation, disaster
+    procedures, and configuration drift detection.
+11. Shipped operator, administrator, API, deployment, security, recovery,
+    release, and troubleshooting documentation with named owners.
+
+### Acceptance checks
+
+- Authentication alone grants no Code Factory permission.
+- Role and profile operations require Code Factory API authorization and produce
+  an audit record.
+- Model Profile Operator cannot read provider secrets, administer RBAC, or
+  control cluster infrastructure.
+- Portal actions cannot issue verdicts, execute arbitrary work, change a PR
+  without Quality, or invoke an underlying runtime console.
+- Tenant access is enforced in both APIs and object storage keys; conflicts
+  deny.
+- Evidence and audit retention/deletion policy is separate and observable.
+- Alerting and runbooks use the accepted SLO, quota, backup, and recovery
+  targets rather than invented values.
+- Profile/role rollback selects an immutable prior version and does not erase
+  history.
+- A release candidate can be built, promoted, deployed, verified, and rolled
+  back reproducibly without changing source or resurrecting old permissions.
+- Dependency and artifact scans, provenance, and exceptions are recorded for
+  the exact release candidate.
+- Secrets are injected from the approved manager, rotated in a controlled
+  exercise, and absent from source, images, logs, and exported support data.
+- Backup restore and approved failure/restart scenarios meet the accepted RPO
+  and RTO targets.
+- Capacity and cost/quota tests establish accepted headroom without violating
+  tenant fairness or inference/execution limits.
+
+### Security, data, and operations boundaries
+
+UI authentication and authorization are defense layers, not the authority.
+Privileged bootstrap is one-time and recorded out of band; subsequent role
+changes use authorized APIs. Exact role/permission matrix, principal mapping,
+bootstrap mechanics, SLOs, quotas, tenant policy, retention, key management,
+and RPO/RTO must be accepted before the related live control is enabled.
+
+### Phase exit
+
+Exit when authorized operator journeys, production deployment, CI/CD, secrets,
+observability, capacity, backup/recovery, and documentation all have passing
+evidence against accepted targets. Phase 5 completion enables production
+validation but is not itself go-live approval.
+
+### Unresolved ADR dependencies
+
+Complete permissions, principal mapping, bootstrap, Developer/Project Manager
+roles, agent-definition lifecycle, portal behavior, telemetry contracts,
+numeric SLO/quota/cost targets, tenant policy, key management, retention, and
+recovery values.
+
+CI/CD platform, artifact registry, signing/provenance, secret manager,
+deployment topology, capacity targets, SLO windows, alert routing, and
+backup/restore technology are additional production blockers; no ADR currently
+accepts those choices.
+
+## Phase 6 — Functional acceptance, production readiness, and release
+
+### Purpose and dependencies
+
+Prove the accepted V1 outcome end to end, separately establish V1 functional
+completion, and separately determine production readiness and go-live. Entry
+depends on all prior phases satisfying their exits and on no unresolved
+production-critical dependency.
+
+### Deliverables
+
+**DERIVED PLAN DETAIL / PROPOSED:**
+
+1. A traceable end-to-end scenario from `Ready` observation through planning,
+   gates, isolated execution, controlled llama.cpp inference, Quality, PR
+   publication, feedback, and authorized follow-up.
+2. Cross-phase contract, concurrency, retry/resume, revocation, stale-revision,
+   unknown-write, profile-pinning, tenant, and access-control evidence.
+3. Provider conformance evidence only for the explicitly accepted GitHub intake
+   and configured repository integration.
+4. Security/isolation review, rollback and backup/restore exercises, operational
+   readiness review, and SLO/quota evidence against approved values.
+5. Full release-candidate validation of CI/CD, supply-chain controls, secret
+   rotation, deployment, migration, upgrade, rollback, monitoring, alerting,
+   runbooks, performance/capacity, cost/quota controls, disaster recovery, and
+   operator/support handoff.
+6. A completed threat-model and security-review record, including findings,
+   owners, dispositions, retest evidence, and release-blocking rules.
+7. Two distinct decision records:
+   - **V1 functional completion**, demonstrating accepted workflow behavior;
+   - **V1 production readiness / go-live**, requiring all operational and
+     security criteria plus named business, product, platform, security, and
+     on-call sign-off.
+8. A final traceability matrix from each functional and production criterion to
+   ADR or accepted proposal, work package, implementation revision, test
+   result, runbook, owner, and observed evidence.
+
+### Acceptance checks
+
+- The final trace proves source revision → task → plan → gate → attempt/profile
+  → patch/evidence → Quality → PR confirmation → feedback/follow-up.
+- Every accepted phase deliverable has passing evidence and no hidden
+  substitution of open architecture.
+- Revocation, stale input, unknown outcome, interruption, concurrent update,
+  retry-budget, profile-update, and authorization attacks fail closed and
+  remain auditable.
+- Human merge and issue closure remain outside factory automation.
+- Security, recovery, operational, tenant, and release criteria pass their
+  approved numeric and procedural targets.
+- Open proposals remain explicitly deferred; a green integration path cannot
+  promote them.
+- The exact release artifact passes clean build, test, scan, provenance,
+  promotion, deploy, smoke, upgrade, rollback, and recovery checks.
+- Performance, saturation, concurrency, cost, and tenant quotas meet accepted
+  targets with documented headroom and backpressure.
+- Threat-model and security findings have no unresolved release blocker;
+  emergency access, credential rotation, and incident escalation are exercised.
+- All production alerts, dashboards, runbooks, backups, restores, ownership,
+  support escalation, and business go/no-go approvals are evidenced.
+
+### Security, data, and operations boundaries
+
+Phase 6 uses controlled release evidence and does not weaken isolation to make
+tests pass. Any environment-specific limitation is recorded as such. A failed
+critical control blocks release. Residual risk acceptance is explicit, bounded,
+human-owned, and does not rewrite an ADR or make a proposal accepted.
+
+### Phase exits
+
+1. **Functional exit:** Record `V1 functional completion` (the MVP milestone)
+   only when all accepted workflow behavior passes. This milestone may be
+   announced internally but does not authorize production traffic or secrets.
+2. **Production exit:** Record `PRODUCTION READY` and authorize go-live only
+   after all production-readiness evidence and named sign-offs pass. The
+   production decision is explicit about environment, exposed capacity,
+   residual risks, rollback owner, and go-live date.
+
+Failure of either exit leaves the affected state `BLOCKED`; the smallest work
+packages return through the single approval gate. Never relabel functional
+completion as production readiness.
+
+### Unresolved ADR dependencies
+
+Any unresolved source limitation needed by a release criterion is a release
+blocker. The release record may accept residual operational risk only where an
+authorized policy permits it; it cannot resolve architecture gaps by implication.
+
+## Phase dependency summary
+
+| Phase | Depends on | Produces | Exit state |
+| --- | --- | --- | --- |
+| 0. Decisions and baseline | — | Decision register and bounded Phase 1 authorization input | Decision-complete for Phase 1 |
+| 1. Contracts and trust | Phase 0 | Versioned interfaces, records, authority, failure and replay checks | Contract baseline satisfied |
+| 2. Intake and planning | Phases 0–1 | GitHub reconciliation, revocation, domain plans | Coherent plans only |
+| 3. Gates, execution, recovery, inference | Phases 0–2 plus required policies | Durable gated execution and local llama.cpp path | Revision-bound validated output |
+| 4. Publication and review | Phases 0–3 | Quality-gated PR lifecycle and feedback rework | Confirmed PR and authorized feedback route |
+| 5. Identity, deployment, operations | Phases 0–4 plus operational decisions | Audited controls, CI/CD, deployment, secrets, recovery, capacity, and support baseline | Production validation enabled |
+| 6. Functional acceptance and production readiness | Phases 0–5 | Separate functional and production evidence plus release decision | Functionally complete and then production-ready, or blocked |
+
+## Unresolved-decision register
+
+The following remain **OPEN DEPENDENCIES** until accepted through the
+thinktank-to-ADR chain. They must not be inferred from this plan:
+
+| Area | Open decision | Earliest blocked phase |
 | --- | --- | --- |
-| Issue user / Issue Manager | Own the upstream issue and authorized `Ready` status changes. | Delegate readiness judgment to Code Factory. The exact setter/revoker permissions need approval. |
-| Workflow orchestrator | Reconcile intake, coordinate domain planning, route accepted work, and record state. | Issue Preflight or Quality verdicts, grant scope, or bypass policy. |
-| Issue-change Judge | Decide how material source-issue changes affect the current plan and task. | Grant `Ready`, bypass Preflight/Quality, or silently replace a pinned source revision. |
-| Domain specialists | Produce owned plans and resolve assigned technical work within approved scope. | Expand scope or execute work without matching Preflight acceptance. |
-| Preflight evaluator | Accept, revise, or block a specific plan revision. | Approve an unresolved plan or authorize repository publication. |
-| Execution agents and workers | Perform bounded accepted work and return patch and evidence. | Use unapproved credentials, widen workspace scope, or publish a PR directly. |
-| Quality evaluator | Pass, revise, or block the exact patch and evidence. | Treat unrun checks as passing or publish the patch. |
-| Platform Administrator | Grant and revoke internal Code Factory role assignments through the Management Portal/API; changes are audited. | Broader platform permissions are not determined by this assignment authority. |
-| Model Profile Operator | Create, test, activate, and roll back versioned inference profiles through authorized Code Factory APIs; changes are audited. | Access provider secrets, administer RBAC, grant/revoke roles, or control cluster infrastructure. |
-| Model Gateway | Route inference and return correlated, normalized outcomes. | Advance workflow state, issue gate verdicts, or access repository publication authority. |
-| Repository adapter | Publish and reconcile PR operations after Quality passes; return review context. | Merge, close, overwrite a concurrent update, or treat an unknown write outcome as success without an approved policy. |
-| Human reviewer / operator | Review PRs, provide feedback, and perform authorized decisions. | Have comment text automatically grant broader scope or privileged authority. |
-| Management Portal | Present status, evidence, and authorized operational controls through Code Factory APIs. | Bypass gates, enforce security only in the UI, or directly control an underlying runtime console. |
+| Intake | Complete snapshot/event fields, transition evidence, reconciliation and invalidation detail, Judge authority | 1 contract use / 2 implementation |
+| Planning | Domain assignment, backup, delegation, escalation, and full taxonomy use | 2 |
+| Contracts | Record owners, schemas, versions, module/API topology, exact method and compatibility rules | 1 |
+| Gates | Evaluator identity, exact inputs/evidence, exceptions, and evaluator failure semantics | 1 contract use / 3 implementation |
+| Runtime | Activity/service boundaries, retry classes, numeric budgets, recovery guarantees, and RuntimeClass policy | 3 |
+| Inference | Profile schema, assignments, endpoint/deployment, data policy, and operational fallback inside an approved profile | 1 contract use / 3 implementation |
+| Storage | Provider, serialization, object keys, retention/deletion, key management, backup/RPO/RTO | 1 contract use / 5 operations |
+| Publication | Repository binding, protocol, expected revision/concurrency, feedback authority, callbacks, closure detail | 1 contract use / 4 implementation |
+| Identity | Principal mapping, complete role matrix, bootstrap procedure, lifecycle of agent definitions | 1 contract use / 5 implementation |
+| Operations | Portal scope, telemetry data contract, SLOs, alert ownership, quota/cost/fairness, incident policy | 5 |
+| CI/CD and release | Build/promotion platform, artifact/signing provenance, registry, environment promotion, approval and rollback model | 5 / 6 |
+| Secrets and configuration | Secret manager, encryption/KMS, workload identities, rotation, emergency revocation, configuration source | 5 / 6 |
+| Production reliability | Backup/restore technology, RPO/RTO, disaster behavior, restart/retry limits, degradation policy, incident ownership | 5 / 6 |
+| Performance and cost | Workload model, concurrency, latency/throughput, evidence and inference capacity, quotas, fairness, and cost policy | 5 / 6 |
+| Security and supply chain | Threat model, security review, vulnerability/license policy, dependency/update SLAs, provenance requirements, release exceptions | 5 / 6 |
+| Go-live governance | Documentation acceptance, support/on-call ownership, maintenance windows, residual-risk policy, business release authority | 6 |
 
-The workflow orchestrator, gate evaluators, execution workers, Model Gateway,
-repository adapter, and Management Portal are proposed responsibility
-boundaries. V1 must decide their contracts and deployment topology before
-implementation.
+## Explicitly proposed or excluded material
 
-## Security, recovery, and bounded policy evolution
+The Prior Feature Assessment's validation register, deterministic regression
+corpus, output templates, digest provenance, capability-gap log, and
+task-scoped procedures are **PROPOSED / OPEN** and are not required by this plan.
+Interactive pre-dispatch planning, `NO_RIGHT_FIT` fallback, and autonomous
+model ranking/selection are rejected for V1 in that assessment and are outside
+this plan. These dispositions do not become architecture merely by appearing
+here; only ADR acceptance can do that.
 
-- Keep issue-provider, model-provider, workspace, and PR-publication
-  credentials separate. Execution workers receive only attempt-scoped
-  repository access; they do not receive issue, model-backend, gateway, or PR
-  publication credentials.
-- Run each accepted execution attempt in an ephemeral Kubernetes Job using
-  Kata Containers. Workers must be non-root, unprivileged, have no host mounts
-  or sockets, and deny network egress by default. Give them only an
-  attempt-scoped workspace and approved tools/destinations; keep issue, model,
-  gateway, and PR credentials out of the sandbox. Pin inputs and tool images,
-  record provenance, verify output scope, and clean up workers and grants after
-  terminal outcomes. The exact RuntimeClass, policy enforcement, allowlists,
-  and incident handling remain to be specified.
-- Reconcile uncertain external writes before retrying. Use idempotency keys
-  and expected-revision/head preconditions where supported. If an adapter
-  cannot confirm a revision or safely reconcile an outcome, block rather than
-  perform an unguarded write.
-- Retry only explicitly classified infrastructure/activity failures, with
-  finite attempts, bounded backoff, and durable budgets. Rejected/blocked gate
-  results and application failures route to rework or blocking, never
-  automatic infrastructure retry. Exact error classes and numeric limits
-  remain open.
-- Bounded autonomous evolution is allowed only for operational policies in
-  three narrow areas: retry/fallback ordering and failure classification;
-  model routing/ranking/fallback within already approved profiles; and
-  recurring failure/capability-profile handling. Each change activates only
-  after its immutable change record is written and must include its prior/new
-  values, evidence, method, threshold, rationale, affected scope, effective
-  time, observed result, version/rollback, and actor/process.
-- Autonomous policy evolution must never change permissions, data access,
-  `Ready` authority, human decision gates, gate acceptance criteria, merge or
-  publication authority, approved model capability profiles, or audit
-  retention/deletion rules. Those require separate explicit authorization.
-- The V1 runtime choice is LangGraph for agent execution with Temporal on
-  Kubernetes for durable control. Temporal owns durable scheduling, history,
-  timers, human waits, and bounded activity dispatch; LangGraph executes graph
-  nodes and routes agents. Dapr Workflow and Kubernetes Jobs with PostgreSQL
-  checkpoints remain alternatives, not V1 selections. The selected runtime
-  must satisfy durable state, recovery, human waits, retries, and policy-budget
-  guarantees.
+## Final plan acceptance checks
 
-## End-to-end workflow
+Before V1 release:
 
-1. Poll GitHub Projects for eligible `Ready` issues; optionally consume
-   verified webhooks as hints, then reconcile against authoritative Project
-   state.
-2. Capture the exact issue/Project snapshot and source revision. Deduplicate
-   the observation and create or resume one parent task for that issue.
-3. Reconcile material issue changes and Ready revocation before progressing.
-   The Judge handles material changes; revocation follows the pre-/post-PR
-   behavior above.
-4. Assign domain owners, record dependencies and shared contracts, and produce
-   one coherent plan revision.
-5. Submit that exact plan to Preflight. `ACCEPT` permits matching work;
-   `REVISE` creates a plan revision; `BLOCK` records the reason and stops.
-6. Execute only accepted work in the approved isolated workspace. Record
-   actual changes, checks, evidence, attempts, and remaining budgets.
-7. Run work-item Quality checks, integrate validated outputs, then run
-   integrated Quality on the exact assembled patch.
-8. Publish or update the PR only after integrated Quality passes. Confirm the
-   exact published revision and reconcile uncertain provider outcomes.
-9. Return revision-bound human feedback for triage. In-scope repairs repeat
-   execution and Quality; scope changes require an authorized plan revision
-   and Preflight.
-10. Keep merge and closure within the human-authorized policy approved for V1.
-    Record all decisions, evidence, and final outcomes.
-
-## Delivery phases and exit criteria
-
-| Phase | Deliverables | Exit criteria |
-| --- | --- | --- |
-| **0. Decide and baseline** | Approved V1 scope, role/authority model, provider set, snapshot contract, state/evidence ownership, gate rules, retry/rework policy, security boundary, PR/merge policy, runtime configuration, portal, and operational criteria. | Every decision needed by the next phase is confirmed. Unresolved decisions block dependent implementation; no proposal is treated as approved by default. |
-| **1. Platform contracts and trust foundations** | Versioned module APIs; issue, repository, and model-provider adapter contracts; llama.cpp API integration; task/work-item/plan/verdict/evidence/PR/feedback records; identity, permissions, tenant boundary, audit policy, and telemetry contracts. | Contract tests prove identity, revision, authorization, failure, and replay semantics; no module can assume another module's authority. |
-| **2. Intake and planning** | GitHub Projects polling and verified webhook path; GitHub, Jira, Azure DevOps, and Linear issue adapters; snapshots, deduplication, reconciliation, revocation, issue-change handling, domain planning, ownership, dependency, and conflict flow. | Ready-start, duplicate, stale, reopen, issue-edit, and revocation scenarios pass for every supported provider; only coherent owned plans reach Preflight. |
-| **3. Gates, execution, and recovery** | Independent Preflight and Quality evaluation; Model Gateway; isolated execution workers; selected durable runtime/control plane; bounded retries, rework, blockers, and resume. | Accepted-plan matching is enforced; evidence is complete and revision-bound; worker interruption, unknown outcomes, retry budgets, and blocked resume behave as approved. |
-| **4. Repository and review lifecycle** | Provider-neutral repository/PR adapter, safe create/update and reconciliation, callback handling, feedback triage, scope-change route, approved merge and closure behavior. | Concurrent updates are not overwritten; every feedback item is tied to reviewed revision; publication and merge/closure permissions are enforced. |
-| **5. Portal and operational controls** | Management Portal, role/object authorization, evidence/audit access and retention, observability/SLOs, tenant isolation, cost and quota controls. | Authorized operations are auditable; tenant isolation and approved operational targets are demonstrated; portal access cannot bypass workflow policy. |
-| **6. Full V1 acceptance** | End-to-end tests, security and isolation validation, provider conformance, recovery/concurrency tests, operational evidence, and release decision. | Every capability in the complete V1 scope has acceptance evidence; any unresolved critical failure blocks release. |
-
-No calendar estimates are assigned because staffing, capacity, and delivery
-constraints have not been supplied.
-
-## Acceptance criteria
-
-### Intake and task lifecycle
-
-- An issue starts only while its Project status is `Ready`; Code Factory never
-  independently grants eligibility.
-- Repeated polling or duplicate webhook delivery cannot create duplicate
-  parent tasks or regress a newer confirmed source revision.
-- The exact intake snapshot is recoverable. Changes are represented as new
-  revisions, not silent replacement.
-- Ready revocation stops active work. Before publication it leaves no PR;
-  after publication it stops work and leaves the existing PR unchanged.
-- Material issue changes are resolved by the Judge. Ready does not expire
-  automatically.
-
-### Planning, gates, and execution
-
-- Every dispatched work item matches the accepted plan revision, has an owner,
-  and satisfies its dependencies.
-- Preflight cannot accept unresolved conflicts or incomplete required inputs.
-- Quality evaluates the exact patch and its evidence. A plan or patch change
-  invalidates any verdict that no longer matches.
-- Required check results distinguish pass, fail, not run, and error. Only
-  approved required checks that actually pass can satisfy Quality.
-- Retry limits and budgets persist through restarts; application rework does
-  not consume infrastructure retry behavior by default.
-- Workspace access, model access, and publication credentials are isolated
-  according to the approved security design.
-
-### Publication, operations, and governance
-
-- A PR is published only after integrated Quality passes and the requested
-  revision is confirmed.
-- A concurrent PR-head change cannot be silently overwritten.
-- Review comments remain linked to their reviewed revision. Scope-changing
-  feedback cannot bypass human authorization or Preflight.
-- Merge and issue closure remain human-authorized; neither is automated in V1.
-- Portal actions require API-enforced authorization and are auditable.
-- Evidence and audit retention are separate; both stores are encrypted and
-  backed up. Tenant access is scoped in APIs and object keys.
-- Tenant isolation, quotas, cost controls, and observability meet the criteria
-  and numeric targets approved for V1.
-
-## Confirmed V1 publication authority
-
-Code Factory may publish or update a PR only after integrated Quality passes
-and the requested revision is confirmed. Humans retain merge and issue-closure
-authority; V1 does not automate either action.
+- all phases use the single execution gate;
+- accepted architecture is cited only to its ADR scope;
+- open and proposed dependencies remain labeled and block affected work;
+- GitHub is not expanded into unsupported V1 issue providers without a
+  decision;
+- local llama.cpp is not confused with external V1 inference providers, and
+  live llama.cpp implementation belongs to Phase 3, not Phase 1 contracts;
+- V1 functional completion is distinct from production readiness and neither
+  CI/CD, deployment, observability, recovery, capacity, security, tenancy,
+  supply-chain, release, operations, ownership, nor go-live evidence is
+  omitted;
+- all Markdown links resolve;
+- Markdown has no trailing or whitespace errors; and
+- `git diff --check` passes.

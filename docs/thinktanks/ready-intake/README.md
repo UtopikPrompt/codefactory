@@ -16,6 +16,10 @@ issue intake separate from repository and PR publication.
 - CF-P06 and CF-P13 remain open. This page does not resolve their outstanding
   adapter, snapshot, event-evidence, and invalidation details.
 
+Associated ADR (derived design context only):
+[0001](../../ADR/0001-ready-intake-and-revocation.md). This link does not
+resolve the open CF-P06 or CF-P13 details.
+
 ## Workflow
 
 `Ready` issue → reconcile current Project and issue state → retain the intake

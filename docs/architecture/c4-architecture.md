@@ -1,14 +1,16 @@
 # Code Factory C4 Architecture
 
-**Status: DRAFT / PROPOSED / NOT IMPLEMENTED.** These diagrams distill the
-existing Code Factory thinktank. They are a discussion aid, not an approved
-architecture, deployment topology, or description of verified running code.
-The source records CF-D01 through CF-D04 as design decisions resolved, but not
-implemented; the CF-P proposals remain open unless a narrower status is stated.
+**Status: DRAFT / PROPOSED / NOT IMPLEMENTED.** These diagrams are a planning
+view derived from the accepted-architecture scope in the
+[ADRs](../ADR/README.md). The [thinktanks](../thinktanks/README.md) are the
+authoritative inputs for ADR derivation, including open and proposed material.
+This document is not architectural evidence and does not settle a deployment
+topology or describe verified running code. CF-P proposals remain open unless an
+ADR explicitly accepts the stated scope.
 
 The diagrams use C4 context, container, and component views. A code-level view
-is intentionally omitted: no implementation design has been approved as its
-source of truth. The Model Gateway's V1 inference backends are locally hosted
+is intentionally omitted because no implementation design is accepted. The
+Model Gateway's V1 inference backends are locally hosted
 llama.cpp API endpoints;
 additional external providers are not selected for V1. The user has also
 selected PostgreSQL for structured workflow records and S3-compatible object

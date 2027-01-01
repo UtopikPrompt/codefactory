@@ -19,6 +19,11 @@ verdict is not an execution result or publication action.
   retention policies are separate; PostgreSQL and object storage are encrypted
   and backed up. Exact retention periods and recovery details remain open.
 
+Associated ADRs (derived design context only):
+[0003](../../ADR/0003-gate-sequencing.md) and
+[0005](../../ADR/0005-workflow-and-evidence-storage.md). These links do not
+resolve the open evaluator, evidence, exception, or retention details.
+
 ## Workflow
 
 Coherent plan revision → Preflight verdict → accepted work executes → collect

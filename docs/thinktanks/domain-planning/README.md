@@ -15,6 +15,11 @@ before Preflight. Planning coordination does not grant gate authority.
   escalation remain open.
 - CF-P01 remains open. No additional planning decision is made here.
 
+Associated ADRs (derived design context only):
+[0002](../../ADR/0002-coordinated-domain-planning.md) and
+[0003](../../ADR/0003-gate-sequencing.md). These links do not resolve open
+assignment, escalation, or gate-detail questions.
+
 ## Workflow
 
 Parent task → assign affected domains and name owners → produce domain plans

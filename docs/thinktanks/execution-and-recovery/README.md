@@ -59,6 +59,15 @@ rework. Model output or a retry does not itself advance workflow state.
   open; this is not approval of their broader runtime or gateway designs.
 - Detailed runtime security policy and retry limits are not selected here.
 
+Associated ADRs (derived design context only):
+[0004](../../ADR/0004-workflow-runtime.md),
+[0005](../../ADR/0005-workflow-and-evidence-storage.md),
+[0006](../../ADR/0006-isolated-execution-attempts.md),
+[0007](../../ADR/0007-inference-profiles-and-run-pinning.md),
+[0008](../../ADR/0008-provider-neutral-identity-and-v1-roles.md), and
+[0010](../../ADR/0010-agent-definition-and-model-profile-boundary.md). These
+links preserve the source statuses above and do not approve implementation.
+
 ## Workflow
 
 Matching Preflight acceptance → execute within the authorized work scope →
