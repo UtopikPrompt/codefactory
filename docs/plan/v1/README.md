@@ -396,9 +396,14 @@ distinct.
 
 ### Phase exit
 
-Exit when the Phase 1 dependency set is inventoried. Open production details do
-not delay local contract work; an affected task remains `PENDING` when its own
-technical prerequisite is unresolved.
+Phase 0 is complete only when `CFV1-001` through `CFV1-006` are `COMPLETE` and
+the bounded Phase 1 executable scope is documented with accepted sources,
+direct dependencies, exclusions, unresolved items, and their affected tasks.
+Every remaining Phase 0 gap must be explicitly classified.
+
+Task-level readiness is independent of phase completion. A task may become
+`READY` when its direct dependencies are complete; that readiness does not
+complete Phase 0 or permit an unresolved task to bypass its own prerequisite.
 
 ### Unresolved ADR dependencies
 
@@ -862,7 +867,7 @@ criterion. The release record cannot resolve architecture gaps by implication.
 
 | Phase | Depends on | Produces | Exit state |
 | --- | --- | --- | --- |
-| 0. Decisions and baseline | — | Decision register and Phase 1 technical prerequisites | Phase 1 contract slice ready |
+| 0. Decisions and baseline | — | Decision register and Phase 1 technical prerequisites | `CFV1-001`–`CFV1-006` complete and bounded Phase 1 scope documented |
 | 1. Contracts and trust | Phase 0 | Versioned interfaces, records, authority, failure and replay checks | Contract baseline satisfied |
 | 2. Intake and planning | Phases 0–1 | GitHub reconciliation, revocation, domain plans | Coherent plans only |
 | 3. Gates, execution, recovery, inference | Phases 0–2 plus required policies | Durable gated execution and local llama.cpp path | Revision-bound validated output |
