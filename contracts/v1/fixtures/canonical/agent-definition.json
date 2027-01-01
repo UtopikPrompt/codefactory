@@ -1,0 +1,19 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "AgentDefinition",
+  "recordId": "agent-definition-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "agent-definition-r1", "immutable": true},
+  "spec": {
+    "graphNodes": ["plan", "implement", "review"],
+    "graphEdges": [
+      {"from": "plan", "to": "implement"},
+      {"from": "implement", "to": "review"}
+    ],
+    "instructionsRevision": {"value": "instructions-r1", "immutable": true},
+    "toolBindings": ["read-source"],
+    "inputContract": "task-v1",
+    "outputContract": "patch-and-evidence-v1"
+  }
+}

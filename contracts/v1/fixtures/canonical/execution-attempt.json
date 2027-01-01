@@ -1,0 +1,35 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "ExecutionAttempt",
+  "recordId": "attempt-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "attempt-r1", "immutable": true},
+  "spec": {
+    "plan": {
+      "kind": "CoherentPlan",
+      "recordId": "plan-001",
+      "revision": {"value": "plan-r1", "immutable": true}
+    },
+    "preflight": {
+      "kind": "PreflightVerdict",
+      "recordId": "preflight-001",
+      "revision": {"value": "preflight-r1", "immutable": true}
+    },
+    "workspaceId": "workspace-attempt-001",
+    "runtime": "kubernetes-job-kata",
+    "credentialInjection": false,
+    "egress": "default-deny",
+    "profilePins": [
+      {
+        "agentType": "implementation",
+        "profile": {
+          "kind": "ModelProfile",
+          "recordId": "profile-open-001",
+          "revision": {"value": "profile-r1", "immutable": true}
+        }
+      }
+    ],
+    "state": "SUCCEEDED"
+  }
+}

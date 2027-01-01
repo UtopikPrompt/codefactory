@@ -1,0 +1,38 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "PreflightVerdict",
+  "recordId": "preflight-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "preflight-r1", "immutable": true},
+  "spec": {
+    "outcome": "PASS",
+    "plan": {
+      "kind": "CoherentPlan",
+      "recordId": "plan-001",
+      "revision": {"value": "plan-r1", "immutable": true}
+    },
+    "evaluator": {
+      "identifier": "fixture-preflight",
+      "revision": {"value": "evaluator-r1", "immutable": true}
+    },
+    "inputs": [
+      {
+        "kind": "CoherentPlan",
+        "recordId": "plan-001",
+        "revision": {"value": "plan-r1", "immutable": true}
+      },
+      {
+        "kind": "Task",
+        "recordId": "task-001",
+        "revision": {"value": "task-r1", "immutable": true}
+      },
+      {
+        "kind": "SourceSnapshot",
+        "recordId": "source-001",
+        "revision": {"value": "source-r1", "immutable": true}
+      }
+    ],
+    "policyRevision": {"value": "preflight-policy-r1", "immutable": true}
+  }
+}

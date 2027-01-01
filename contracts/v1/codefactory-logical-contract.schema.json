@@ -1,0 +1,704 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codefactory.utopiklab.com/contracts/v1/codefactory-logical-contract.schema.json",
+  "title": "Code Factory V1 logical contract",
+  "oneOf": [
+    {"$ref": "#/$defs/sourceSnapshot"},
+    {"$ref": "#/$defs/task"},
+    {"$ref": "#/$defs/coherentPlan"},
+    {"$ref": "#/$defs/gateVerdict"},
+    {"$ref": "#/$defs/executionAttempt"},
+    {"$ref": "#/$defs/evidenceReference"},
+    {"$ref": "#/$defs/modelGatewayRequest"},
+    {"$ref": "#/$defs/modelGatewayResult"},
+    {"$ref": "#/$defs/agentDefinition"},
+    {"$ref": "#/$defs/roleChange"},
+    {"$ref": "#/$defs/profileChange"},
+    {"$ref": "#/$defs/publication"},
+    {"$ref": "#/$defs/feedback"}
+  ],
+  "$defs": {
+    "apiVersion": {
+      "const": "codefactory.utopiklab.com/v1"
+    },
+    "contractVersion": {
+      "const": "1.0.0"
+    },
+    "revision": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["value", "immutable"],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "immutable": {
+          "const": true
+        }
+      }
+    },
+    "recordReference": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["kind", "recordId", "revision"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "digest": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["algorithm", "value"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiVersion",
+        "contractVersion",
+        "kind",
+        "recordId",
+        "tenantId",
+        "revision",
+        "spec"
+      ],
+      "properties": {
+        "apiVersion": {
+          "$ref": "#/$defs/apiVersion"
+        },
+        "contractVersion": {
+          "$ref": "#/$defs/contractVersion"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "spec": {
+          "type": "object"
+        }
+      }
+    },
+    "sourceSnapshot": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "SourceSnapshot"},
+            "spec": {"$ref": "#/$defs/sourceSnapshotSpec"}
+          }
+        }
+      ]
+    },
+    "sourceSnapshotSpec": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "provider",
+        "eligibility",
+        "reconciliation",
+        "sourceRevision",
+        "observedAt"
+      ],
+      "properties": {
+        "provider": {"const": "github"},
+        "eligibility": {"const": "Ready"},
+        "reconciliation": {"const": "graphql"},
+        "sourceRevision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "task": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "Task"},
+            "spec": {"$ref": "#/$defs/taskSpec"}
+          }
+        }
+      ]
+    },
+    "taskSpec": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "source",
+        "parentTaskId",
+        "state",
+        "publicationExists"
+      ],
+      "properties": {
+        "source": {"$ref": "#/$defs/recordReference"},
+        "parentTaskId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "state": {
+          "enum": ["ELIGIBLE", "QUIESCED"]
+        },
+        "publicationExists": {
+          "type": "boolean"
+        }
+      }
+    },
+    "coherentPlan": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "CoherentPlan"},
+            "spec": {"$ref": "#/$defs/coherentPlanSpec"}
+          }
+        }
+      ]
+    },
+    "coherentPlanSpec": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "task",
+        "source",
+        "domainPlans",
+        "dependencies",
+        "sharedContracts",
+        "state"
+      ],
+      "properties": {
+        "task": {"$ref": "#/$defs/recordReference"},
+        "source": {"$ref": "#/$defs/recordReference"},
+        "domainPlans": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/domainPlan"}
+        },
+        "dependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/recordReference"}
+        },
+        "sharedContracts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "state": {
+          "enum": ["COHERENT", "BLOCKED"]
+        }
+      }
+    },
+    "domainPlan": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["domain", "owner", "revision"],
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "gateVerdict": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": ["PreflightVerdict", "QualityVerdict"]
+            },
+            "spec": {"$ref": "#/$defs/gateVerdictSpec"}
+          }
+        }
+      ]
+    },
+    "gateVerdictSpec": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "outcome",
+        "plan",
+        "evaluator",
+        "inputs",
+        "policyRevision"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": ["PASS", "FAIL", "NOT_RUN", "ERROR"]
+        },
+        "plan": {"$ref": "#/$defs/recordReference"},
+        "evaluator": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": ["identifier", "revision"],
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {"$ref": "#/$defs/revision"}
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/recordReference"}
+        },
+        "policyRevision": {"$ref": "#/$defs/revision"},
+        "patch": {"$ref": "#/$defs/recordReference"},
+        "evidence": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/recordReference"}
+        }
+      }
+    },
+    "executionAttempt": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "ExecutionAttempt"},
+            "spec": {"$ref": "#/$defs/executionAttemptSpec"}
+          }
+        }
+      ]
+    },
+    "executionAttemptSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan",
+        "preflight",
+        "workspaceId",
+        "runtime",
+        "credentialInjection",
+        "egress",
+        "profilePins",
+        "state"
+      ],
+      "properties": {
+        "plan": {"$ref": "#/$defs/recordReference"},
+        "preflight": {"$ref": "#/$defs/recordReference"},
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime": {
+          "const": "kubernetes-job-kata"
+        },
+        "credentialInjection": {
+          "const": false
+        },
+        "egress": {
+          "const": "default-deny"
+        },
+        "profilePins": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/profilePin"}
+        },
+        "state": {
+          "enum": ["REQUESTED", "RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN"]
+        }
+      }
+    },
+    "profilePin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentType", "profile"],
+      "properties": {
+        "agentType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {"$ref": "#/$defs/recordReference"}
+      }
+    },
+    "evidenceReference": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "EvidenceReference"},
+            "spec": {"$ref": "#/$defs/evidenceReferenceSpec"}
+          }
+        }
+      ]
+    },
+    "evidenceReferenceSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "outcome", "digest", "storage"],
+      "properties": {
+        "subject": {"$ref": "#/$defs/recordReference"},
+        "outcome": {
+          "enum": ["PASS", "FAIL", "NOT_RUN", "ERROR"]
+        },
+        "digest": {"$ref": "#/$defs/digest"},
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["structured", "artifact"],
+          "properties": {
+            "structured": {"const": "postgresql"},
+            "artifact": {"const": "s3-compatible"}
+          }
+        }
+      }
+    },
+    "modelGatewayRequest": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "ModelGatewayRequest"},
+            "spec": {"$ref": "#/$defs/modelGatewayRequestSpec"}
+          }
+        }
+      ]
+    },
+    "modelGatewayRequestSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "$comment": "Provider-neutral request correlation only. Agent-controlled provider, endpoint, deployment, and model routing are forbidden; backend payload and protocol details remain open.",
+      "required": ["run", "agentType", "profile", "requestId"],
+      "properties": {
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Workflow-run correlation key; all observed requests for an agent type in this run retain the same exact profile reference across retries and resumes."
+        },
+        "agentType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "$ref": "#/$defs/recordReference",
+          "description": "The immutable ModelProfile reference pinned for this run and agent type; it does not expose backend routing details."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "modelGatewayResult": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "ModelGatewayResult"},
+            "spec": {"$ref": "#/$defs/modelGatewayResultSpec"}
+          }
+        }
+      ]
+    },
+    "modelGatewayResultSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "$comment": "The outcome is provider-neutral and normalized to SUCCESS, FAILURE, or UNKNOWN. This contract does not approve fallback; fallbackUsed must remain false.",
+      "required": ["request", "profile", "outcome", "fallbackUsed"],
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/recordReference",
+          "description": "Exact immutable request reference whose profile binding is repeated below."
+        },
+        "profile": {
+          "$ref": "#/$defs/recordReference",
+          "description": "Must exactly equal the referenced request's immutable profile reference."
+        },
+        "outcome": {
+          "enum": ["SUCCESS", "FAILURE", "UNKNOWN"],
+          "description": "Provider-neutral normalized outcome; UNKNOWN is never evidence of success."
+        },
+        "fallbackUsed": {
+          "const": false
+        }
+      }
+    },
+    "agentDefinition": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "AgentDefinition"},
+            "spec": {"$ref": "#/$defs/agentDefinitionSpec"}
+          }
+        }
+      ]
+    },
+    "agentDefinitionSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "graphNodes",
+        "graphEdges",
+        "instructionsRevision",
+        "toolBindings",
+        "inputContract",
+        "outputContract"
+      ],
+      "properties": {
+        "graphNodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "graphEdges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "instructionsRevision": {"$ref": "#/$defs/revision"},
+        "toolBindings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "inputContract": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outputContract": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "roleChange": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "RoleChange"},
+            "spec": {"$ref": "#/$defs/roleChangeSpec"}
+          }
+        }
+      ]
+    },
+    "roleChangeSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal",
+        "actorRole",
+        "operation",
+        "role",
+        "audit"
+      ],
+      "properties": {
+        "principal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorRole": {"const": "PlatformAdministrator"},
+        "operation": {
+          "enum": ["GRANT", "REVOKE"]
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audit": {"$ref": "#/$defs/recordReference"}
+      }
+    },
+    "profileChange": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "ProfileChange"},
+            "spec": {"$ref": "#/$defs/profileChangeSpec"}
+          }
+        }
+      ]
+    },
+    "profileChangeSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actorRole",
+        "operation",
+        "profile",
+        "audit",
+        "backendSecretsAccessible"
+      ],
+      "properties": {
+        "actorRole": {"const": "ModelProfileOperator"},
+        "operation": {
+          "enum": ["CREATE", "TEST", "ACTIVATE", "ROLLBACK"]
+        },
+        "profile": {"$ref": "#/$defs/recordReference"},
+        "audit": {"$ref": "#/$defs/recordReference"},
+        "backendSecretsAccessible": {"const": false}
+      }
+    },
+    "publication": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "Publication"},
+            "spec": {"$ref": "#/$defs/publicationSpec"}
+          }
+        }
+      ]
+    },
+    "publicationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter",
+        "plan",
+        "patch",
+        "quality",
+        "expectedRevision",
+        "state",
+        "mergeAuthority",
+        "closureAuthority"
+      ],
+      "properties": {
+        "adapter": {"const": "provider-neutral"},
+        "plan": {"$ref": "#/$defs/recordReference"},
+        "patch": {"$ref": "#/$defs/recordReference"},
+        "quality": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reference",
+            "outcome",
+            "plan",
+            "patch",
+            "evidence"
+          ],
+          "properties": {
+            "reference": {"$ref": "#/$defs/recordReference"},
+            "outcome": {"const": "PASS"},
+            "plan": {"$ref": "#/$defs/recordReference"},
+            "patch": {"$ref": "#/$defs/recordReference"},
+            "evidence": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/recordReference"}
+            }
+          }
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "enum": ["REQUESTED", "CONFIRMED", "FAILED", "UNKNOWN"]
+        },
+        "mergeAuthority": {"const": "human-only"},
+        "closureAuthority": {"const": "human-only"}
+      }
+    },
+    "feedback": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "Feedback"},
+            "spec": {"$ref": "#/$defs/feedbackSpec"}
+          }
+        }
+      ]
+    },
+    "feedbackSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publication",
+        "reviewedPatch",
+        "bodyRevision",
+        "disposition"
+      ],
+      "properties": {
+        "publication": {"$ref": "#/$defs/recordReference"},
+        "reviewedPatch": {"$ref": "#/$defs/recordReference"},
+        "bodyRevision": {"$ref": "#/$defs/revision"},
+        "disposition": {"const": "UNRESOLVED"}
+      }
+    }
+  }
+}

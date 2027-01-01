@@ -1,0 +1,15 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "SourceSnapshot",
+  "recordId": "source-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "source-r1", "immutable": true},
+  "spec": {
+    "provider": "github",
+    "eligibility": "Ready",
+    "reconciliation": "graphql",
+    "sourceRevision": "issue-node-001-r4",
+    "observedAt": "2027-01-01T00:00:00Z"
+  }
+}

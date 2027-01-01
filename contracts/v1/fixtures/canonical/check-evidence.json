@@ -1,0 +1,18 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "EvidenceReference",
+  "recordId": "check-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "check-r1", "immutable": true},
+  "spec": {
+    "subject": {
+      "kind": "CoherentPlan",
+      "recordId": "plan-001",
+      "revision": {"value": "plan-r1", "immutable": true}
+    },
+    "outcome": "PASS",
+    "digest": {"algorithm": "sha256", "value": "check-digest-001"},
+    "storage": {"structured": "postgresql", "artifact": "s3-compatible"}
+  }
+}

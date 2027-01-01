@@ -1,0 +1,19 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "RoleChange",
+  "recordId": "role-change-unauthorized-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "role-change-unauthorized-r1", "immutable": true},
+  "spec": {
+    "principal": "principal-fixture-002",
+    "actorRole": "Developer",
+    "operation": "GRANT",
+    "role": "PlatformAdministrator",
+    "audit": {
+      "kind": "EvidenceReference",
+      "recordId": "check-001",
+      "revision": {"value": "check-r1", "immutable": true}
+    }
+  }
+}

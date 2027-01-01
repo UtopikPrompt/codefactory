@@ -1,0 +1,18 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "ModelGatewayRequest",
+  "recordId": "request-profile-drift-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "request-profile-drift-r1", "immutable": true},
+  "spec": {
+    "run": "run-001",
+    "agentType": "implementation",
+    "profile": {
+      "kind": "ModelProfile",
+      "recordId": "profile-open-002",
+      "revision": {"value": "profile-r1", "immutable": true}
+    },
+    "requestId": "request-profile-drift-id-001"
+  }
+}

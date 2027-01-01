@@ -1,0 +1,22 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "Feedback",
+  "recordId": "feedback-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "feedback-r1", "immutable": true},
+  "spec": {
+    "publication": {
+      "kind": "Publication",
+      "recordId": "publication-001",
+      "revision": {"value": "publication-r1", "immutable": true}
+    },
+    "reviewedPatch": {
+      "kind": "Patch",
+      "recordId": "patch-001",
+      "revision": {"value": "patch-r1", "immutable": true}
+    },
+    "bodyRevision": {"value": "review-body-r1", "immutable": true},
+    "disposition": "UNRESOLVED"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "CoherentPlan",
+  "recordId": "plan-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "plan-r1", "immutable": true},
+  "spec": {
+    "task": {
+      "kind": "Task",
+      "recordId": "task-001",
+      "revision": {"value": "task-r1", "immutable": true}
+    },
+    "source": {
+      "kind": "SourceSnapshot",
+      "recordId": "source-001",
+      "revision": {"value": "source-r1", "immutable": true}
+    },
+    "domainPlans": [
+      {
+        "domain": "contract-fixture",
+        "owner": "fixture-owner",
+        "revision": {"value": "domain-r1", "immutable": true}
+      }
+    ],
+    "dependencies": [],
+    "sharedContracts": ["fixture-contract"],
+    "state": "COHERENT"
+  }
+}

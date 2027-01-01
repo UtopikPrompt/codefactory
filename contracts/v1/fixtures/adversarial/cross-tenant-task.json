@@ -1,0 +1,18 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "Task",
+  "recordId": "task-cross-tenant-001",
+  "tenantId": "tenant-bravo",
+  "revision": {"value": "task-cross-tenant-r1", "immutable": true},
+  "spec": {
+    "source": {
+      "kind": "SourceSnapshot",
+      "recordId": "source-001",
+      "revision": {"value": "source-r1", "immutable": true}
+    },
+    "parentTaskId": null,
+    "state": "ELIGIBLE",
+    "publicationExists": false
+  }
+}

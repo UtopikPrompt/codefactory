@@ -1,0 +1,22 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "ModelGatewayRequest",
+  "recordId": "request-provider-override-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "request-provider-override-r1", "immutable": true},
+  "spec": {
+    "run": "run-provider-override-001",
+    "agentType": "implementation",
+    "profile": {
+      "kind": "ModelProfile",
+      "recordId": "profile-open-001",
+      "revision": {"value": "profile-r1", "immutable": true}
+    },
+    "requestId": "request-provider-override-id-001",
+    "provider": "unapproved-provider",
+    "endpoint": "unapproved-endpoint",
+    "deployment": "unapproved-deployment",
+    "model": "unapproved-model"
+  }
+}

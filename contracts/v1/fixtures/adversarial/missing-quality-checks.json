@@ -1,0 +1,21 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "QualityVerdict",
+  "recordId": "quality-missing-checks-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "quality-missing-checks-r1", "immutable": true},
+  "spec": {
+    "outcome": "PASS",
+    "plan": {
+      "kind": "CoherentPlan",
+      "recordId": "plan-001",
+      "revision": {"value": "plan-r1", "immutable": true}
+    },
+    "evaluator": {
+      "identifier": "fixture-quality",
+      "revision": {"value": "evaluator-r1", "immutable": true}
+    },
+    "policyRevision": {"value": "quality-policy-r1", "immutable": true}
+  }
+}

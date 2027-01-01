@@ -1,0 +1,143 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "authority": {
+    "adrDirectory": "../../docs/ADR",
+    "plan": "../../docs/plan/v1/flat-implementation-plan.md",
+    "task": "CFV1-007",
+    "rule": "ADR accepted decisions are authoritative; OPEN and MISSING fields remain non-authoritative."
+  },
+  "compatibility": {
+    "status": "OPEN",
+    "rule": "No compatibility guarantee is defined by ADR. A contract consumer must pin the exact immutable contract version; this revision makes no forward- or backward-compatibility promise."
+  },
+  "interfaces": [
+    {
+      "name": "IssueGateway",
+      "acceptedInput": "GitHub Projects Ready reconciliation through authoritative GraphQL polling",
+      "acceptedOutput": "Revision-bound SourceSnapshot and Task records",
+      "forbiddenAuthority": "It cannot infer readiness, execute work, publish a PR, or revivify a quiesced task."
+    },
+    {
+      "name": "PlanningCoordinator",
+      "acceptedInput": "One eligible Task plus specialist plans",
+      "acceptedOutput": "One CoherentPlan or a blocked state",
+      "forbiddenAuthority": "It cannot issue a gate verdict or execute work."
+    },
+    {
+      "name": "GateProvider",
+      "acceptedInput": "Exact revision-bound plan and, for Quality, patch and evidence revisions",
+      "acceptedOutput": "PreflightVerdict or QualityVerdict",
+      "forbiddenAuthority": "A verdict cannot execute work or publish a PR."
+    },
+    {
+      "name": "RuntimeControl",
+      "acceptedInput": "A CoherentPlan with matching passing PreflightVerdict",
+      "acceptedOutput": "Bounded ExecutionAttempt activity dispatch",
+      "forbiddenAuthority": "Temporal does not execute LangGraph nodes; LangGraph does not become durable workflow authority."
+    },
+    {
+      "name": "WorkspacePort",
+      "acceptedInput": "One accepted ExecutionAttempt",
+      "acceptedOutput": "An attempt-scoped workspace with explicit cleanup state",
+      "forbiddenAuthority": "The workspace cannot receive host mounts or worker credentials."
+    },
+    {
+      "name": "ModelGateway",
+      "acceptedInput": "A provider-neutral request correlation record containing an agent type, run key, immutable profile reference, and request ID",
+      "acceptedOutput": "A result bound to the exact immutable request and identical profile reference, with normalized SUCCESS, FAILURE, or UNKNOWN outcome",
+      "conformance": "For V1, the gateway's backend path conforms to the accepted local llama.cpp API endpoint direction. Profile resolution is the only authority for endpoint/deployment/model routing; the gateway must not substitute an unselected backend. Endpoint, deployment, model, and protocol-specific details are requirements to be satisfied by a future implementation, not configured or selected here.",
+      "forbiddenAuthority": "Agents cannot select or override provider, endpoint, deployment, or model. The gateway cannot autonomously rank/select models or silently fall back across providers; this contract approves no fallback."
+    },
+    {
+      "name": "RepositoryAdapter",
+      "acceptedInput": "A publication request bound to matching passing Quality",
+      "acceptedOutput": "A provider-neutral Publication in REQUESTED, CONFIRMED, FAILED, or UNKNOWN state",
+      "forbiddenAuthority": "It cannot merge or close an issue."
+    },
+    {
+      "name": "IdentityManagement",
+      "acceptedInput": "Externally authenticated identity and internally authorized role operation",
+      "acceptedOutput": "Audited RoleChange or ProfileChange",
+      "forbiddenAuthority": "Authentication alone grants no Code Factory permission."
+    },
+    {
+      "name": "PersistenceStore",
+      "acceptedInput": "Structured records, metadata, and artifact references",
+      "acceptedOutput": "Revision-stable PostgreSQL references and S3-compatible artifact links with hashes",
+      "forbiddenAuthority": "Structured records and artifact bytes cannot be treated as interchangeable authority."
+    }
+  ],
+  "records": [
+    {
+      "kind": "SourceSnapshot",
+      "acceptedBasis": ["ADR-0001"],
+      "openFields": ["minimum project/issue fields", "event and transition evidence", "historical-read policy", "cursor/outage semantics"]
+    },
+    {
+      "kind": "Task",
+      "acceptedBasis": ["ADR-0001"],
+      "openFields": ["canonical identity", "deduplication key", "parent-task recovery semantics"]
+    },
+    {
+      "kind": "CoherentPlan",
+      "acceptedBasis": ["ADR-0002", "ADR-0003"],
+      "openFields": ["V1 domain taxonomy", "ownership assignment", "delegation", "escalation", "conflict handling", "record responsibility"]
+    },
+    {
+      "kind": "PreflightVerdict",
+      "acceptedBasis": ["ADR-0003"],
+      "openFields": ["evaluator identity", "complete input set", "failure handling", "exception semantics"]
+    },
+    {
+      "kind": "QualityVerdict",
+      "acceptedBasis": ["ADR-0003"],
+      "openFields": ["evaluator identity", "evidence requirements", "failure handling", "exception semantics"]
+    },
+    {
+      "kind": "ExecutionAttempt",
+      "acceptedBasis": ["ADR-0004", "ADR-0006"],
+      "openFields": ["RuntimeClass", "admission policy", "resource limits", "egress allowlist", "cleanup and recovery procedure"]
+    },
+    {
+      "kind": "EvidenceReference",
+      "acceptedBasis": ["ADR-0003", "ADR-0005"],
+      "openFields": ["serialization", "object-key format", "retention", "deletion", "backup", "recovery"]
+    },
+    {
+      "kind": "ModelGatewayRequest",
+      "acceptedBasis": ["ADR-0007"],
+      "openFields": ["profile schema and agent-type assignment", "endpoint/deployment/model resolution and llama.cpp API conformance details", "request payload/protocol and data-handling policy", "durable run identity and execution-attempt correlation", "capacity policy", "retry classification and limits"]
+    },
+    {
+      "kind": "ModelGatewayResult",
+      "acceptedBasis": ["ADR-0007"],
+      "openFields": ["provider-specific-to-normalized outcome mapping and diagnostic detail", "whether/how any separately approved profile-local fallback may be represented", "retry classification and limits"]
+    },
+    {
+      "kind": "AgentDefinition",
+      "acceptedBasis": ["ADR-0010"],
+      "openFields": ["authoring lifecycle", "activation", "rollback", "authorization", "service/API contract"]
+    },
+    {
+      "kind": "RoleChange",
+      "acceptedBasis": ["ADR-0008"],
+      "openFields": ["principal mapping", "complete role matrix", "first-administrator bootstrap", "session contract"]
+    },
+    {
+      "kind": "ProfileChange",
+      "acceptedBasis": ["ADR-0008", "ADR-0010"],
+      "openFields": ["profile lifecycle API", "activation state machine", "rollback verification"]
+    },
+    {
+      "kind": "Publication",
+      "acceptedBasis": ["ADR-0009"],
+      "openFields": ["repository binding", "adapter protocol", "concurrency", "idempotency", "expected-head procedure", "unknown-write reconciliation"]
+    },
+    {
+      "kind": "Feedback",
+      "acceptedBasis": ["ADR-0009"],
+      "openFields": ["disposition state machine", "authorized scope decisions", "stale/missing context handling", "closure details"]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "QualityVerdict",
+  "recordId": "quality-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "quality-r1", "immutable": true},
+  "spec": {
+    "outcome": "PASS",
+    "plan": {
+      "kind": "CoherentPlan",
+      "recordId": "plan-001",
+      "revision": {"value": "plan-r1", "immutable": true}
+    },
+    "evaluator": {
+      "identifier": "fixture-quality",
+      "revision": {"value": "evaluator-r1", "immutable": true}
+    },
+    "inputs": [
+      {
+        "kind": "CoherentPlan",
+        "recordId": "plan-001",
+        "revision": {"value": "plan-r1", "immutable": true}
+      },
+      {
+        "kind": "Patch",
+        "recordId": "patch-001",
+        "revision": {"value": "patch-r1", "immutable": true}
+      },
+      {
+        "kind": "EvidenceReference",
+        "recordId": "patch-001",
+        "revision": {"value": "patch-r1", "immutable": true}
+      },
+      {
+        "kind": "EvidenceReference",
+        "recordId": "check-001",
+        "revision": {"value": "check-r1", "immutable": true}
+      }
+    ],
+    "policyRevision": {"value": "quality-policy-r1", "immutable": true},
+    "patch": {
+      "kind": "Patch",
+      "recordId": "patch-001",
+      "revision": {"value": "patch-r1", "immutable": true}
+    },
+    "evidence": [
+      {
+        "kind": "EvidenceReference",
+        "recordId": "patch-001",
+        "revision": {"value": "patch-r1", "immutable": true}
+      },
+      {
+        "kind": "EvidenceReference",
+        "recordId": "check-001",
+        "revision": {"value": "check-r1", "immutable": true}
+      }
+    ]
+  }
+}

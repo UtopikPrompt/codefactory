@@ -1,0 +1,23 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "ProfileChange",
+  "recordId": "profile-change-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "profile-change-r1", "immutable": true},
+  "spec": {
+    "actorRole": "ModelProfileOperator",
+    "operation": "TEST",
+    "profile": {
+      "kind": "ModelProfile",
+      "recordId": "profile-open-001",
+      "revision": {"value": "profile-r1", "immutable": true}
+    },
+    "audit": {
+      "kind": "EvidenceReference",
+      "recordId": "check-001",
+      "revision": {"value": "check-r1", "immutable": true}
+    },
+    "backendSecretsAccessible": false
+  }
+}

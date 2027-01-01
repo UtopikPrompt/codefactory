@@ -1,0 +1,22 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "ModelGatewayResult",
+  "recordId": "result-profile-mismatch-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "result-profile-mismatch-r1", "immutable": true},
+  "spec": {
+    "request": {
+      "kind": "ModelGatewayRequest",
+      "recordId": "request-001",
+      "revision": {"value": "request-r1", "immutable": true}
+    },
+    "profile": {
+      "kind": "ModelProfile",
+      "recordId": "profile-open-002",
+      "revision": {"value": "profile-r1", "immutable": true}
+    },
+    "outcome": "SUCCESS",
+    "fallbackUsed": false
+  }
+}

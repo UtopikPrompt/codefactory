@@ -1,0 +1,18 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "Task",
+  "recordId": "task-unknown-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "task-unknown-r1", "immutable": true},
+  "spec": {
+    "source": {
+      "kind": "SourceSnapshot",
+      "recordId": "source-never-seen",
+      "revision": {"value": "source-r1", "immutable": true}
+    },
+    "parentTaskId": null,
+    "state": "ELIGIBLE",
+    "publicationExists": false
+  }
+}
