@@ -123,6 +123,17 @@
         "PASS"
       ]
     },
+    "contracts/v1/fixtures/adversarial/missing-responsibility-plan.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "FAIL/STALE_REVISION",
+        "OPEN"
+      ]
+    },
     "contracts/v1/fixtures/adversarial/mismatched-publication.json": {
       "directStatuses": [
         "ERROR",
@@ -185,6 +196,17 @@
       "directStatuses": [],
       "contextStatuses": [
         "UNKNOWN"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/ownership-conflict-plan.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "FAIL/STALE_REVISION",
+        "DENY"
       ]
     },
     "contracts/v1/fixtures/adversarial/publication-duplicate-quality-input.json": {
@@ -257,10 +279,45 @@
         "UNKNOWN"
       ]
     },
+    "contracts/v1/fixtures/adversarial/source-change-plan.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "FAIL/STALE_REVISION"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/source-material-change.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "OPEN"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/source-non-material-change.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/source-revoked.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "OPEN"
+      ]
+    },
     "contracts/v1/fixtures/adversarial/stale-task.json": {
       "directStatuses": [],
       "contextStatuses": [
         "FAIL/STALE_REVISION"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/task-revoked-before-publication.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
       ]
     },
     "contracts/v1/fixtures/adversarial/unauthorized-profile-change.json": {

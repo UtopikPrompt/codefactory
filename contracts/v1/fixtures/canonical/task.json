@@ -11,7 +11,7 @@
       "recordId": "source-001",
       "revision": {"value": "source-r1", "immutable": true}
     },
-    "parentTaskId": null,
+    "parentTaskId": "task-001",
     "state": "ELIGIBLE",
     "publicationExists": false
   }

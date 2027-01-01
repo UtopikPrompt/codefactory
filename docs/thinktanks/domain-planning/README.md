@@ -10,15 +10,16 @@ before Preflight. Planning coordination does not grant gate authority.
 
 - CF-D01 is recorded as **DESIGN DECISION RESOLVED / NOT IMPLEMENTED**:
   domain specialists plan work coordinated by a workflow orchestrator.
-- CF-P14 is **PARTIAL**: a fixed V1 domain taxonomy and stable ownership model
-  are recorded, while assignment details, backups, delegation limits, and
-  escalation remain open.
+- CF-P14's bounded V1 domain assignment, backup, delegation, conflict, and
+  escalation contract is accepted in
+  [ADR-0011](../../ADR/0011-phase-2-intake-and-planning-contract.md).
 - CF-P01 remains open. No additional planning decision is made here.
 
 Associated ADRs (derived design context only):
 [0002](../../ADR/0002-coordinated-domain-planning.md) and
-[0003](../../ADR/0003-gate-sequencing.md). These links do not resolve open
-assignment, escalation, or gate-detail questions.
+[0011](../../ADR/0011-phase-2-intake-and-planning-contract.md), with gate
+sequencing in [0003](../../ADR/0003-gate-sequencing.md). The ADRs do not
+resolve broader decomposition or implementation topology.
 
 ## Workflow
 
@@ -28,5 +29,5 @@ rationale → assemble one coherent plan set → submit that plan set to Preflig
 
 ## Open questions
 
-How should domain assignment, backup ownership, and escalation work when an
-owner is missing, unavailable, or disputes a shared contract?
+How should the accepted bounded planning contract be mapped into production
+module, service, API, and orchestration topology?

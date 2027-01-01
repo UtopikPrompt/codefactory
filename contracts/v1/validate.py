@@ -132,9 +132,30 @@ def check_semantics(record: dict[str, Any]) -> list[str]:
     if record["kind"] == "Task":
         require_reference_kind(spec["source"], "$.spec.source", "SourceSnapshot")
 
+    if record["kind"] == "SourceSnapshot":
+        if (
+            spec["eligibility"] == "Ready"
+            and spec["status"]["value"] != "Ready"
+        ):
+            errors.append(
+                "$.spec.status.value: Ready eligibility requires the exact "
+                "observed Ready status value"
+            )
+        if "supersedes" in spec:
+            require_reference_kind(
+                spec["supersedes"],
+                "$.spec.supersedes",
+                "SourceSnapshot",
+            )
+
     if record["kind"] == "CoherentPlan":
         require_reference_kind(spec["task"], "$.spec.task", "Task")
         require_reference_kind(spec["source"], "$.spec.source", "SourceSnapshot")
+        domains = [plan["domain"] for plan in spec["domainPlans"]]
+        if len(domains) != len(set(domains)):
+            errors.append(
+                "$.spec.domainPlans: a domain must have exactly one responsibility plan"
+            )
 
     if record["kind"] in {"PreflightVerdict", "QualityVerdict"}:
         require_reference_kind(spec["plan"], "$.spec.plan", "CoherentPlan")
@@ -820,6 +841,162 @@ def command_operation_findings(
     return findings
 
 
+def exact_reference_record(
+    tenant_id: str,
+    reference: Any,
+    catalog: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    identity = immutable_reference_identity(reference)
+    if identity is None or not isinstance(reference, dict):
+        return None
+    kind, record_id = identity
+    matches = [
+        candidate
+        for candidate in catalog
+        if candidate.get("tenantId") == tenant_id
+        and candidate.get("kind") == kind
+        and candidate.get("recordId") == record_id
+        and candidate.get("revision") == reference["revision"]
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def source_provider_identity(record: dict[str, Any]) -> tuple[str, str, str] | None:
+    spec = record.get("spec")
+    if not isinstance(spec, dict):
+        return None
+    project = spec.get("project")
+    project_item = spec.get("projectItem")
+    issue = spec.get("issue")
+    if not all(isinstance(value, dict) for value in (project, project_item, issue)):
+        return None
+    values = (
+        project.get("nodeId"),
+        project_item.get("nodeId"),
+        issue.get("nodeId"),
+    )
+    if not all(isinstance(value, str) and value for value in values):
+        return None
+    return values
+
+
+def phase2_context_findings(
+    record: dict[str, Any],
+    catalog: list[dict[str, Any]],
+) -> list[tuple[str, str]]:
+    findings: list[tuple[str, str]] = []
+    tenant_id = record.get("tenantId")
+    if not isinstance(tenant_id, str):
+        return findings
+    kind = record.get("kind")
+    spec = record.get("spec")
+    if not isinstance(spec, dict):
+        return findings
+
+    if kind == "SourceSnapshot":
+        change_class = spec.get("changeClass")
+        supersedes = spec.get("supersedes")
+        previous = exact_reference_record(tenant_id, supersedes, catalog)
+        if previous and change_class == "MATERIAL":
+            if source_provider_identity(record) != source_provider_identity(previous):
+                findings.append(
+                    (
+                        "DENY",
+                        "$.spec.supersedes: material change must preserve the same "
+                        "Project, Project item, and issue identity",
+                    )
+                )
+            else:
+                findings.append(
+                    (
+                        "OPEN",
+                        "$.spec.changeClass: MATERIAL source change requires a new "
+                        "plan revision and matching Preflight cycle",
+                    )
+                )
+        elif previous and change_class == "NON_MATERIAL":
+            findings.append(
+                (
+                    "PASS",
+                    "$.spec.changeClass: non-material source observation preserves "
+                    "the pinned plan",
+                )
+            )
+
+    if kind == "CoherentPlan":
+        source = exact_reference_record(tenant_id, spec.get("source"), catalog)
+        task = exact_reference_record(tenant_id, spec.get("task"), catalog)
+        if isinstance(source, dict) and isinstance(task, dict):
+            task_spec = task.get("spec")
+            if isinstance(task_spec, dict) and task_spec.get("source") != spec.get("source"):
+                findings.append(
+                    (
+                        "ERROR",
+                        "$.spec.source: plan and task must pin the same immutable "
+                        "source snapshot",
+                    )
+                )
+            identity = source_provider_identity(source)
+            source_spec = source.get("spec", {})
+            if identity and isinstance(source_spec, dict):
+                later_material = [
+                    candidate
+                    for candidate in catalog
+                    if candidate is not source
+                    and candidate.get("tenantId") == tenant_id
+                    and candidate.get("kind") == "SourceSnapshot"
+                    and source_provider_identity(candidate) == identity
+                    and isinstance(candidate.get("spec"), dict)
+                    and candidate["spec"].get("changeClass") == "MATERIAL"
+                    and candidate["spec"].get("observedAt", "")
+                    > source_spec.get("observedAt", "")
+                ]
+                if later_material:
+                    findings.append(
+                        (
+                            "FAIL/STALE_REVISION",
+                            "$.spec.source: material source change supersedes the "
+                            "plan input; re-plan and re-run Preflight",
+                        )
+                    )
+        domains = [
+            plan.get("domain")
+            for plan in spec.get("domainPlans", [])
+            if isinstance(plan, dict)
+        ]
+        if len(domains) != len(set(domains)):
+            findings.append(
+                (
+                    "DENY",
+                    "$.spec.domainPlans: OWNERSHIP_CONFLICT from multiple "
+                    "responsibility plans for one domain",
+                )
+            )
+        for index, plan in enumerate(spec.get("domainPlans", [])):
+            if (
+                isinstance(plan, dict)
+                and isinstance(plan.get("delegatedTo"), str)
+                and plan.get("delegatedTo") == plan.get("owner")
+            ):
+                findings.append(
+                    (
+                        "ERROR",
+                        f"$.spec.domainPlans[{index}].delegatedTo: delegation "
+                        "must name a distinct delegate",
+                    )
+                )
+        if spec.get("state") == "BLOCKED":
+            findings.append(
+                (
+                    "OPEN",
+                    f"$.spec.blocker: {spec.get('blocker')} blocks coherent "
+                    "planning and cannot reach Preflight",
+                )
+            )
+
+    return findings
+
+
 def context_findings(record: dict[str, Any], catalog: list[dict[str, Any]]) -> list[tuple[str, str]]:
     by_identity: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     by_kind_and_id: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -1070,6 +1247,7 @@ def context_findings(record: dict[str, Any], catalog: list[dict[str, Any]]) -> l
                             "$.spec.profile: ModelGatewayResult profile must exactly match the referenced request's immutable profile",
                         )
                     )
+    findings.extend(phase2_context_findings(record, catalog))
     return findings
 
 

@@ -1,4 +1,4 @@
-# Phase 1 contract implementation and reconciliation
+# Phase 1 contract implementation and Phase 2 decision progress
 
 ## Phase 1 state
 
@@ -130,6 +130,32 @@ Final direct validation from `/home/user/sources/codefactory`:
 - stale-reference, mock, and temporary-directory scans: no prohibited
   reconciliation findings.
 
+### Current Phase 1 re-audit
+
+The Phase 1 contract implementation remains complete after later Phase 2
+planning changes:
+
+- the four Phase 1 test modules pass 23 tests;
+- `contracts/v1/validate.py --self-check` passes;
+- the current shared validator corpus passes with 56 fixtures, consisting of
+  the 49-fixture Phase 1 baseline plus 7 Phase 2 decision fixtures;
+- current shared evidence SHA-256:
+  `1dc88df1ed3777f48905923a9b15f99a77a42c7734c29d9947787f355ba17196`;
+- Phase 2 remains `PENDING` and is not counted as Phase 1 implementation.
+
+Phase 1 tests are run as:
+
+```bash
+python3 -m unittest \
+  tests.test_contract_v1_command_operations \
+  tests.test_contract_v1_evidence \
+  tests.test_contract_v1_model_profiles \
+  tests.test_contract_v1_publication_binding
+```
+
+Phase 2 tests must use a separate name/selector so a pending phase cannot break
+the completed Phase 1 evidence gate.
+
 ## Remaining limitations and localized blockers
 
 Phase 1 is not evidence of:
@@ -145,10 +171,72 @@ Phase 1 is not evidence of:
 - compatibility behavior, forward/backward promises, production capacity,
   resilience, security enforcement, or release acceptance.
 
-CFV1-012 and later work remain pending behind their accepted technical
-decisions. CFV1-043 remains PENDING because CFV1-028 is pending. Phase 2
-implementation has not started, and the unresolved policy/ADR items remain
-open at their own later task boundaries.
+## Phase 2 decision contract
+
+**CFV1-012 state:** COMPLETE — the bounded Phase 2 architecture and executable
+contract evidence passed.
+
+[ADR-0011](../ADR/0011-phase-2-intake-and-planning-contract.md) accepts:
+
+- structured GitHub Project, Project item, repository, issue, status, and
+  revision observations;
+- GraphQL-authoritative reconciliation with webhooks limited to discovery;
+- one parent task, duplicate/stale handling, history/cursor/outage blocking,
+  and bounded revocation;
+- one domain owner with declared backups and bounded delegation;
+- deterministic materiality, ownership conflict handling, and revision-only
+  replanning.
+
+The schema and validator now strengthen the bounded `SourceSnapshot`, `Task`,
+and `CoherentPlan` contracts. A small Phase 2 fixture set covers revocation,
+source change, missing responsibility, and ownership conflict.
+
+Reduced-state Phase 2 contract validation:
+
+- the 23 Phase 1 tests still pass against the strengthened shared contracts;
+- local evidence overall status is `PASS`;
+- 56 fixtures are covered by exact versioned expectations;
+- deterministic evidence SHA-256:
+  `1dc88df1ed3777f48905923a9b15f99a77a42c7734c29d9947787f355ba17196`;
+- `git diff --check` passed.
+
+CFV1-012 establishes a bounded Phase 2 decision and contract baseline. It does
+not implement a provider adapter, service, planner runtime, database, credential
+integration, deployment, or Phase 3 execution.
+
+CFV1-013 through CFV1-015 remain `PENDING`. The minimum next increment is a pure
+GitHub-response normalizer and reconciliation function with fixed fixtures.
+PostgreSQL, restart recovery, durable retries, and operational credential policy
+remain Phase 3 or later concerns.
+
+## Repository scaffold
+
+The repository now contains the full V1 Kubernetes microservice process
+scaffold:
+
+- issue gateway;
+- planning;
+- independent gate provider;
+- workflow runtime;
+- workspace;
+- model gateway;
+- publication;
+- identity/management;
+- evidence;
+- management API.
+
+Each service owns an independent build context, Dockerfile, process, image
+repository, and version. The Helm chart creates one Deployment and `ClusterIP`
+Service per entrypoint with non-root security settings, probes, ServiceAccounts,
+and a default-deny NetworkPolicy baseline.
+
+This scaffold is not a deployed system and selects no credentials, endpoints,
+databases, storage instances, registries, ingress, provider SDKs, or runtime
+integration. Each concrete integration remains blocked at its accepted plan
+task.
+
+CFV1-043 remains `PENDING` because CFV1-028 is pending, and unresolved
+production-policy items remain open at their own later task boundaries.
 
 ## Rollback
 

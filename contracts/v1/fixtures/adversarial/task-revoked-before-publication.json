@@ -1,0 +1,18 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "Task",
+  "recordId": "task-revoked-before",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "task-revoked-before-r1", "immutable": true},
+  "spec": {
+    "source": {
+      "kind": "SourceSnapshot",
+      "recordId": "source-revoked-001",
+      "revision": {"value": "source-revoked-r1", "immutable": true}
+    },
+    "parentTaskId": "task-revoked-before",
+    "state": "QUIESCED",
+    "publicationExists": false
+  }
+}

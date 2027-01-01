@@ -71,8 +71,8 @@
   "records": [
     {
       "kind": "SourceSnapshot",
-      "acceptedBasis": ["ADR-0001"],
-      "openFields": ["minimum project/issue fields", "event and transition evidence", "historical-read policy", "cursor/outage semantics"]
+      "acceptedBasis": ["ADR-0001", "ADR-0011"],
+      "openFields": ["provider target binding", "adapter protocol", "serialization beyond the V1 logical contract"]
     },
     {
       "kind": "Task",
@@ -81,8 +81,8 @@
     },
     {
       "kind": "CoherentPlan",
-      "acceptedBasis": ["ADR-0002", "ADR-0003"],
-      "openFields": ["V1 domain taxonomy", "ownership assignment", "delegation", "escalation", "conflict handling", "record responsibility"]
+      "acceptedBasis": ["ADR-0002", "ADR-0003", "ADR-0011"],
+      "openFields": ["module/API topology", "runtime orchestration", "record responsibility beyond the bounded V1 logical contract"]
     },
     {
       "kind": "PreflightVerdict",

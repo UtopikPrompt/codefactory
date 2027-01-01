@@ -160,14 +160,83 @@
         "provider",
         "eligibility",
         "reconciliation",
+        "project",
+        "projectItem",
+        "status",
+        "repository",
+        "issue",
         "sourceRevision",
+        "changeClass",
+        "cursorCheckpoint",
         "observedAt"
       ],
       "properties": {
         "provider": {"const": "github"},
-        "eligibility": {"const": "Ready"},
+        "eligibility": {"enum": ["Ready", "NotReady"]},
         "reconciliation": {"const": "graphql"},
+        "project": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": ["nodeId", "number"],
+          "properties": {
+            "nodeId": {"type": "string", "minLength": 1},
+            "number": {"type": "integer", "minimum": 1}
+          }
+        },
+        "projectItem": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": ["nodeId", "revision"],
+          "properties": {
+            "nodeId": {"type": "string", "minLength": 1},
+            "revision": {"type": "string", "minLength": 1}
+          }
+        },
+        "status": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": ["fieldId", "optionId", "value"],
+          "properties": {
+            "fieldId": {"type": "string", "minLength": 1},
+            "optionId": {
+              "type": ["string", "null"],
+              "minLength": 1
+            },
+            "value": {
+              "type": ["string", "null"],
+              "minLength": 1
+            }
+          }
+        },
+        "repository": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": ["owner", "name"],
+          "properties": {
+            "owner": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "issue": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": ["nodeId", "number", "titleRevision", "bodyRevision"],
+          "properties": {
+            "nodeId": {"type": "string", "minLength": 1},
+            "number": {"type": "integer", "minimum": 1},
+            "titleRevision": {"type": "string", "minLength": 1},
+            "bodyRevision": {"type": "string", "minLength": 1}
+          }
+        },
         "sourceRevision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changeClass": {
+          "enum": ["INITIAL", "MATERIAL", "NON_MATERIAL"]
+        },
+        "supersedes": {"$ref": "#/$defs/recordReference"},
+        "cursorCheckpoint": {
           "type": "string",
           "minLength": 1
         },
@@ -175,7 +244,17 @@
           "type": "string",
           "format": "date-time"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {"changeClass": {"const": "INITIAL"}},
+            "required": ["changeClass"]
+          },
+          "then": {"not": {"required": ["supersedes"]}},
+          "else": {"required": ["supersedes"]}
+        }
+      ]
     },
     "task": {
       "allOf": [
@@ -258,8 +337,39 @@
         },
         "state": {
           "enum": ["COHERENT", "BLOCKED"]
+        },
+        "blocker": {
+          "anyOf": [
+            {
+              "enum": [
+                "MISSING_RESPONSIBILITY",
+                "OWNERSHIP_CONFLICT",
+                "SOURCE_CHANGED"
+              ]
+            },
+            {"type": "null"}
+          ]
         }
       }
+      ,
+      "allOf": [
+        {
+          "if": {
+            "properties": {"state": {"const": "BLOCKED"}},
+            "required": ["state"]
+          },
+          "then": {
+            "required": ["blocker"],
+            "properties": {"blocker": {"type": "string"}}
+          },
+          "else": {
+            "not": {
+              "required": ["blocker"],
+              "properties": {"blocker": {"type": "string"}}
+            }
+          }
+        }
+      ]
     },
     "domainPlan": {
       "type": "object",
@@ -276,6 +386,15 @@
         },
         "revision": {
           "$ref": "#/$defs/revision"
+        },
+        "backupOwners": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "delegatedTo": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

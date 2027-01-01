@@ -9,7 +9,32 @@
     "provider": "github",
     "eligibility": "Ready",
     "reconciliation": "graphql",
+    "project": {
+      "nodeId": "project-node-001",
+      "number": 7
+    },
+    "projectItem": {
+      "nodeId": "project-item-node-001",
+      "revision": "project-item-r4"
+    },
+    "status": {
+      "fieldId": "status-field-001",
+      "optionId": "status-ready-001",
+      "value": "Ready"
+    },
+    "repository": {
+      "owner": "UtopikLab",
+      "name": "codefactory"
+    },
+    "issue": {
+      "nodeId": "issue-node-001",
+      "number": 42,
+      "titleRevision": "issue-title-r3",
+      "bodyRevision": "issue-body-r5"
+    },
     "sourceRevision": "issue-node-001-r4",
+    "changeClass": "INITIAL",
+    "cursorCheckpoint": "graphql-cursor-0042",
     "observedAt": "2027-01-01T00:00:00Z"
   }
 }

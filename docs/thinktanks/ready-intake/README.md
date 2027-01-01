@@ -13,12 +13,16 @@ issue intake separate from repository and PR publication.
 - The source's V1 MVP records GitHub Projects `Ready` as the eligibility
   signal and GraphQL polling as authoritative reconciliation; a webhook may
   accelerate discovery but is not required.
-- CF-P06 and CF-P13 remain open. This page does not resolve their outstanding
-  adapter, snapshot, event-evidence, and invalidation details.
+- CF-P13's bounded V1 snapshot, event, transition, and reconciliation details
+  are accepted in
+  [ADR-0011](../../ADR/0011-phase-2-intake-and-planning-contract.md).
+- CF-P06 remains open for provider-adapter and configured-target details.
 
-Associated ADR (derived design context only):
-[0001](../../ADR/0001-ready-intake-and-revocation.md). This link does not
-resolve the open CF-P06 or CF-P13 details.
+Associated ADRs:
+[0001](../../ADR/0001-ready-intake-and-revocation.md) and
+[0011](../../ADR/0011-phase-2-intake-and-planning-contract.md). ADR-0001
+accepts the bounded intake direction; ADR-0011 closes the bounded Phase 2
+contract without resolving CF-P06 adapter details.
 
 ## Workflow
 
@@ -29,5 +33,5 @@ creates no PR; after a PR exists, work stops and the existing PR is unchanged.
 
 ## Open questions
 
-What minimum issue/Project snapshot and transition evidence are needed, and
-how should the open CF-P13 details be reconciled with the recorded V1 choices?
+Which configured Project/provider target and adapter implementation should
+CFV1-013 use for controlled reconciliation evidence?

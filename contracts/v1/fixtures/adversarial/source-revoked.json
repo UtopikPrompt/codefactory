@@ -1,0 +1,45 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "SourceSnapshot",
+  "recordId": "source-revoked-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "source-revoked-r1", "immutable": true},
+  "spec": {
+    "provider": "github",
+    "eligibility": "NotReady",
+    "reconciliation": "graphql",
+    "project": {
+      "nodeId": "project-node-001",
+      "number": 7
+    },
+    "projectItem": {
+      "nodeId": "project-item-node-001",
+      "revision": "project-item-r6"
+    },
+    "status": {
+      "fieldId": "status-field-001",
+      "optionId": null,
+      "value": "Todo"
+    },
+    "repository": {
+      "owner": "UtopikLab",
+      "name": "codefactory"
+    },
+    "issue": {
+      "nodeId": "issue-node-001",
+      "number": 42,
+      "titleRevision": "issue-title-r3",
+      "bodyRevision": "issue-body-r6"
+    },
+    "sourceRevision": "issue-node-001-r6",
+    "changeClass": "MATERIAL",
+    "supersedes": {
+      "kind": "SourceSnapshot",
+      "recordId": "source-001",
+      "revision": {"value": "source-r1", "immutable": true}
+    },
+    "cursorCheckpoint": "graphql-cursor-0044",
+    "observedAt": "2027-01-01T02:00:00Z"
+  }
+}

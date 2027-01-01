@@ -20,6 +20,7 @@
       {
         "domain": "contract-fixture",
         "owner": "fixture-owner",
+        "backupOwners": ["fixture-backup"],
         "revision": {"value": "domain-r1", "immutable": true}
       }
     ],

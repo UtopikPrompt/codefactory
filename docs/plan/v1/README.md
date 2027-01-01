@@ -516,8 +516,8 @@ accepted schemas for intake, task, and plan records.
    and acceptance criteria, assembled into one coherent revision for Preflight.
 5. Unavailable responsibility, conflict, and source-change blocking or
    escalation according to an accepted technical decision.
-6. Adapter contract tests using deterministic doubles and a controlled GitHub
-   reconciliation test.
+6. Pure intake and planning tests against fixed provider-response fixtures.
+   Controlled provider evidence remains separate from the deterministic contract.
 
 Additional issue-provider adapters require separate architecture decisions;
 they are not promised by this phase.
@@ -550,9 +550,10 @@ only coherent, revision-bound plans can reach Preflight.
 
 ### Unresolved ADR dependencies
 
-Minimum snapshot/transition fields; reconciliation/invalidation detail;
-assignment, backup, delegation, and escalation; Judge authority for material
-changes; and broader provider contracts remain open.
+The bounded Phase 2 snapshot, reconciliation, domain responsibility, conflict,
+escalation, and source-change contract is accepted in
+[ADR-0011](../../ADR/0011-phase-2-intake-and-planning-contract.md). Broader
+provider-adapter and configured-target contracts remain open.
 
 ## Phase 3 — Gates, execution, recovery, and inference
 
@@ -882,8 +883,8 @@ thinktank-to-ADR chain. They must not be inferred from this plan:
 
 | Area | Open decision | Earliest blocked phase |
 | --- | --- | --- |
-| Intake | Complete snapshot/event fields, transition evidence, reconciliation and invalidation detail, Judge authority | 1 contract use / 2 implementation |
-| Planning | Domain assignment, backup, delegation, escalation, and full taxonomy use | 2 |
+| Intake | Configured Project/provider target and provider-adapter implementation details not closed by ADR-0011 | 2 controlled integration |
+| Planning | Broader decomposition, module boundaries, and implementation API topology not closed by ADR-0011 | 2 implementation |
 | Contracts | Record schemas, versions, module/API topology, exact method and compatibility rules | 1 |
 | Gates | Evaluator identity, exact inputs/evidence, exceptions, and evaluator failure semantics | 1 contract use / 3 implementation |
 | Runtime | Activity/service boundaries, retry classes, numeric budgets, recovery guarantees, and RuntimeClass policy | 3 |

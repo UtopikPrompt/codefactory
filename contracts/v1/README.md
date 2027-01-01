@@ -1,7 +1,9 @@
 # Code Factory V1 logical contracts
 
-These artifacts implement the bounded Phase 1 contract scope through CFV1-011.
-They do not start Phase 2 or change authoritative ADR acceptance.
+These artifacts implement the bounded Phase 1 contract scope through CFV1-011
+and the Phase 2 intake/planning decision contract completed by CFV1-012. They do
+not implement a GitHub adapter, planner runtime, workflow engine, or provider
+integration.
 
 - `codefactory-logical-contract.schema.json` defines immutable revision-bound
   records for intake, planning, gates, execution, evidence, inference,
@@ -11,6 +13,12 @@ They do not start Phase 2 or change authoritative ADR acceptance.
   accepted ADR basis and explicitly labels unresolved fields.
 - `validate.py` performs strict schema, authority-boundary, and cross-record
   checks. Consumers must pin `contractVersion` and exact record revisions.
+
+ADR-0011 strengthens the bounded `SourceSnapshot`, `Task`, and `CoherentPlan`
+contracts. The Phase 2 corpus covers exact revisioning, duplicate/stale task
+handling, revocation, material/non-material source change, missing
+responsibility, and conflicting ownership without selecting a runtime,
+credential, database, or deployment.
 
 See the [logical schema](./codefactory-logical-contract.schema.json), the
 [contract manifest](./contract-manifest.json), the
@@ -163,10 +171,11 @@ strategy, run a test harness, invoke live services, or select a CI platform,
 registry, signing, provenance publication, or supply-chain policy. The CFV1-005
 documentation task is complete, but its proposed strategy and the relevant
 policy/ADR decisions remain `OPEN`. Phase 1 completes only the bounded local
-contract tasks through CFV1-011; it is not production readiness. The current
-corpus has 49 fixtures and the 23 focused standard-library tests cover the
-evidence semantics and contract boundaries; they do not close the
-test/release policy. The focused publication-binding
+contract tasks through CFV1-011; it is not production readiness. The Phase 1
+evidence corpus contains 49 fixtures and 23 focused standard-library tests.
+Later Phase 2 decision fixtures extend the current shared validator corpus to
+56 files; they do not change the Phase 1 completion boundary. The focused
+publication-binding
 standard-library tests cover exact schema shape, order-independent copied sets,
 resolved Quality outcome and fields, top-level plan/patch binding, duplicate
 identity denial, and fail-closed resolution cases. No dependency, pytest
@@ -183,8 +192,9 @@ resolution, stale/unknown/duplicate/cross-tenant/drift failure, and
 identical request/result/retry/resume pins. They do not select or exercise a
 live profile assignment or backend.
 
-The current deterministic 49-fixture evidence output has SHA-256
-`95cf9e1d173386112207bcd25bf6915c33d7da81f9786a219801249512f70513` across
-consecutive runs. It is local contract evidence only: publication protocol and
+The original Phase 1-only 49-fixture evidence output has SHA-256
+`95cf9e1d173386112207bcd25bf6915c33d7da81f9786a219801249512f70513`. The current
+shared 56-fixture corpus is separately evidenced after Phase 2 contract work.
+Both are local contract evidence only: publication protocol and
 live idempotency, ModelProfile assignment/activation, and later
 provider/deployment policy remain unresolved.

@@ -4,8 +4,10 @@
 
 Orchestrator-coordinated specialist planning is a recorded, resolved design
 concept. The V1 taxonomy and stable ownership model are partial decisions;
-assignment and escalation details remain open. Code Factory is **NOT
-IMPLEMENTED**; this ADR is not implementation approval.
+bounded Phase 2 assignment, backup, delegation, conflict, and escalation details
+are accepted separately in
+[ADR-0011](./0011-phase-2-intake-and-planning-contract.md). Code Factory is
+**NOT IMPLEMENTED**; these records are not implementation approval.
 
 ## Context
 
@@ -28,9 +30,8 @@ planning conflicts are not implicitly accepted.
 
 ## Alternatives and limitations
 
-- A fixed V1 domain taxonomy and stable ownership model are recorded, but
-  assignment details, backups, delegation limits, and escalation are partial
-  or open.
+- The bounded V1 domain taxonomy usage, single-owner assignment, declared
+  backups, delegation, conflicts, and escalation are accepted in ADR-0011.
 - The wider work-decomposition and coordination proposal remains open.
 - This ADR does not define a module/API boundary, specialist implementation,
   or permission to execute work before matching Preflight acceptance.

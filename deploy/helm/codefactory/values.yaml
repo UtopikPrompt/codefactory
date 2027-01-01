@@ -1,0 +1,72 @@
+replicaCount: 1
+
+serviceAccount:
+  create: true
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources: {}
+
+services:
+  - name: issue-gateway
+    image:
+      repository: codefactory/issue-gateway
+      tag: "0.1.0"
+  - name: planning
+    image:
+      repository: codefactory/planning
+      tag: "0.1.0"
+  - name: gate-provider
+    image:
+      repository: codefactory/gate-provider
+      tag: "0.1.0"
+  - name: workflow-runtime
+    image:
+      repository: codefactory/workflow-runtime
+      tag: "0.1.0"
+  - name: workspace
+    image:
+      repository: codefactory/workspace
+      tag: "0.1.0"
+  - name: model-gateway
+    image:
+      repository: codefactory/model-gateway
+      tag: "0.1.0"
+  - name: publication
+    image:
+      repository: codefactory/publication
+      tag: "0.1.0"
+  - name: identity-management
+    image:
+      repository: codefactory/identity-management
+      tag: "0.1.0"
+  - name: evidence
+    image:
+      repository: codefactory/evidence
+      tag: "0.1.0"
+  - name: management-api
+    image:
+      repository: codefactory/management-api
+      tag: "0.1.0"
+
+networkPolicy:
+  enabled: true

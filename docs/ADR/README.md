@@ -26,6 +26,7 @@ Factory is **NOT IMPLEMENTED**, and these records do not approve implementation.
 | [0008 — Provider-neutral identity and V1 roles](./0008-provider-neutral-identity-and-v1-roles.md) | GitHub OAuth behind a provider-neutral identity boundary; Code Factory RBAC |
 | [0009 — Repository publication and human review](./0009-repository-publication-and-human-review.md) | Quality-gated publication with human merge and closure authority |
 | [0010 — Agent definition and model profile boundary](./0010-agent-definition-and-model-profile-boundary.md) | Separate versioned agent-graph configuration from model profiles |
+| [0011 — Phase 2 intake and planning contract](./0011-phase-2-intake-and-planning-contract.md) | Structured intake reconciliation, domain responsibility, and source-change handling |
 
 ## Source coverage and limits
 

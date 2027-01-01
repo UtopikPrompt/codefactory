@@ -3,9 +3,10 @@
 ## Status
 
 The V1 intake behavior is recorded, and the Ready Intake thinktank describes
-the start-from-`READY` concept as a resolved design decision. Snapshot and
-transition details remain open. Code Factory is **NOT IMPLEMENTED**; this ADR
-records design direction and is not implementation approval.
+the start-from-`READY` concept as a resolved design decision. The bounded
+Phase 2 snapshot and transition details are accepted separately in
+[ADR-0011](./0011-phase-2-intake-and-planning-contract.md). Code Factory is
+**NOT IMPLEMENTED**; these records are not implementation approval.
 
 ## Context
 
@@ -31,8 +32,8 @@ one.
 
 ## Alternatives and limitations
 
-- The minimum Project/issue snapshot and transition evidence remain unresolved.
-- The precise reconciliation and invalidation contract remains open.
+- The minimum bounded Phase 2 Project/issue snapshot, transition evidence,
+  reconciliation, and invalidation contract is accepted in ADR-0011.
 - Provider adapter contracts are not settled by selecting this V1 intake
   behavior.
 - Webhooks are an optional discovery accelerator in the source, not an
