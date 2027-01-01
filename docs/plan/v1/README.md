@@ -149,6 +149,10 @@ production target rather than leaving a disposable prototype for replacement.
 The authoritative ordered checklist is maintained in the
 [flat implementation plan](flat-implementation-plan.md).
 
+The source-cited [V1 authority baseline](authority-baseline.md) maps ADRs
+0001–0010 to their thinktank sources, scope limits, and candidate checklist
+work. It is documentation only and does not approve implementation.
+
 ## Terms
 
 - **Parent task:** The one Code Factory task associated with one source issue.
