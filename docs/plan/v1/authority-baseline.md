@@ -4,8 +4,8 @@
 limits, candidate work, and originating thinktank references.
 
 **Authority status:** This document records the current source hierarchy. It
-does not accept proposals, resolve open decisions, approve implementation, or
-change the status of any plan item. Code Factory remains **NOT IMPLEMENTED**.
+does not accept proposals or resolve open decisions. Code Factory remains
+**NOT IMPLEMENTED**.
 
 ## Reading the sources
 
@@ -15,11 +15,10 @@ change the status of any plan item. Code Factory remains **NOT IMPLEMENTED**.
    only within each ADR's stated decision and limitations.
 3. The [V1 plan](README.md) and its
    [flat checklist](flat-implementation-plan.md) translate accepted scope into
-   candidate delivery work. Plan details are not architectural evidence or
-   implementation authorization.
+   candidate delivery work. Plan details are not architectural evidence.
 
 In the map below, **accepted** means recorded by an ADR as an architecture
-decision, not implemented or approved for implementation. **Open/partial**
+decision, not implemented. **Open/partial**
 means the originating thinktank or ADR explicitly leaves the matter unresolved
 or only partly decided. **Proposed/deferred/rejected** preserves the assessment
 status and is not promoted by its appearance in the plan. “Candidate work”
@@ -28,10 +27,10 @@ that every detail in a row is already accepted.
 
 ## ADR authority and scope map
 
-| ADR | Accepted architecture (bounded to the cited decision) | Scope limits, open or partial requirements | Originating thinktank evidence | Candidate flat-plan work (not approval) |
+| ADR | Accepted architecture (bounded to the cited decision) | Scope limits, open or partial requirements | Originating thinktank evidence | Candidate flat-plan work |
 | --- | --- | --- | --- | --- |
 | [0001 — Ready intake and revocation](../../ADR/0001-ready-intake-and-revocation.md#decision) | GitHub Projects `Ready` is the V1 eligibility signal; GraphQL polling is authoritative reconciliation; a webhook may accelerate discovery; one parent task is kept or resumed per issue. Leaving `Ready` quiesces work: before a PR exists, cancel without creating one; after a PR exists, stop and leave it unchanged. | Minimum Project/issue snapshot, transition evidence, reconciliation and invalidation contract, and provider-adapter details remain open. The source does not settle those details. | [Ready Intake — decision log](../../thinktanks/ready-intake/README.md#decision-log), [workflow](../../thinktanks/ready-intake/README.md#workflow), and [open questions](../../thinktanks/ready-intake/README.md#open-questions); source-status distinction in the [thinktank index](../../thinktanks/README.md#source-status-note). | CFV1-012 (close intake decisions), CFV1-013 (candidate intake implementation), CFV1-015 (validation). See the [flat checklist](flat-implementation-plan.md). |
-| [0002 — Coordinated domain planning](../../ADR/0002-coordinated-domain-planning.md#decision) | A workflow orchestrator coordinates domain specialists; their owned plans expose dependencies and shared contracts; the orchestrator assembles one coherent plan set for Preflight. Coordination grants no gate authority. | V1 taxonomy and stable ownership are partial; assignment, backups, delegation, escalation, broader decomposition, and module/API boundaries remain open. | [Domain Planning — decision log](../../thinktanks/domain-planning/README.md#decision-log) and [open questions](../../thinktanks/domain-planning/README.md#open-questions); [Gates and Evidence](../../thinktanks/gates-and-evidence/README.md#workflow) records Preflight as a separate authority. | CFV1-012, CFV1-014 (candidate planning), CFV1-015. See the [flat checklist](flat-implementation-plan.md). |
+| [0002 — Coordinated domain planning](../../ADR/0002-coordinated-domain-planning.md#decision) | A workflow orchestrator coordinates domain specialists; their plans expose dependencies and shared contracts; the orchestrator assembles one coherent plan set for Preflight. Coordination grants no gate authority. | V1 taxonomy and stable responsibility are partial; assignment, fallbacks, delegation, escalation, broader decomposition, and module/API boundaries remain open. | [Domain Planning — decision log](../../thinktanks/domain-planning/README.md#decision-log) and [open questions](../../thinktanks/domain-planning/README.md#open-questions); [Gates and Evidence](../../thinktanks/gates-and-evidence/README.md#workflow) records Preflight as a separate authority. | CFV1-012, CFV1-014 (candidate planning), CFV1-015. See the [flat checklist](flat-implementation-plan.md). |
 | [0003 — Gate sequencing](../../ADR/0003-gate-sequencing.md#decision) | Preflight evaluates a coherent plan before matching execution; Quality validates executed work before PR publication; a passing integrated Quality result may proceed to publication; verdicts bind to relevant plan and exact patch/evidence revisions. | Evaluator identity, exact inputs, evidence, failure semantics, exceptions, APIs, and retention details remain open. The narrowly scoped accepted/active autonomous-policy sub-entry noted under CF-P18 does not resolve CF-P18 as a whole. | [Gates and Evidence — decision log](../../thinktanks/gates-and-evidence/README.md#decision-log) and [open questions](../../thinktanks/gates-and-evidence/README.md#open-questions). Prior Feature Assessment items 1 and 3 remain proposals; see [proposal dispositions](#prior-feature-assessment-proposals). | CFV1-016 (close dependencies), CFV1-018 (candidate gate implementation), CFV1-023–024 (evidence and validation). See the [flat checklist](flat-implementation-plan.md). |
 | [0004 — Workflow runtime](../../ADR/0004-workflow-runtime.md#decision) | LangGraph executes agents/graphs; Temporal on Kubernetes is the durable workflow control plane and dispatches bounded LangGraph activities, not graph nodes or individual agents. | Deployment/service boundaries, configuration, recovery guarantees, retry classifications/limits, and detailed runtime security remain open. The broader runtime proposal is not accepted wholesale. | [Execution and Recovery — decision log](../../thinktanks/execution-and-recovery/README.md#decision-log) and [open questions](../../thinktanks/execution-and-recovery/README.md#open-questions). Prior Feature Assessment item 2 is a proposal, not part of this runtime decision; see [proposal dispositions](#prior-feature-assessment-proposals). | CFV1-016, CFV1-019 (candidate runtime), CFV1-022, CFV1-024. See the [flat checklist](flat-implementation-plan.md). |
 | [0005 — Workflow and evidence storage](../../ADR/0005-workflow-and-evidence-storage.md#decision) | PostgreSQL holds structured workflow state/evidence metadata; S3-compatible storage holds large evidence artifacts linked by stable references and hashes; artifact and audit retention are separate; storage is encrypted and backed up, with tenant access scoped in APIs/object keys. | Schemas, serialization, providers, ownership, retention periods, key management, backup schedules, recovery objectives, topology, service boundaries, and object-key format remain open. Digest-bound provenance is a separate proposal. | [Execution and Recovery — decision log](../../thinktanks/execution-and-recovery/README.md#decision-log), [Gates and Evidence — decision log](../../thinktanks/gates-and-evidence/README.md#decision-log), and [Platform Contracts and Traceability — decision log](../../thinktanks/platform-contracts-and-traceability/README.md#decision-log). Prior Feature Assessment item 4 remains proposed; see [proposal dispositions](#prior-feature-assessment-proposals). | CFV1-016, CFV1-017 (candidate storage), CFV1-038 (recovery validation). See the [flat checklist](flat-implementation-plan.md). |
@@ -80,7 +79,7 @@ distinct from the decisions in related ADRs.
 | 5. Capability-gap log with governed improvement proposals | **Consider-later/deferred.** No accepted ADR establishes this lifecycle. [Source](../../thinktanks/prior-feature-assessment/README.md#5-capability-gap-log-with-governed-improvement-proposals) |
 | 6. Task-scoped immutable procedures/skills | **Consider-later/deferred.** The configuration boundary in ADR-0010 does not accept a procedures/skills lifecycle. [Source](../../thinktanks/prior-feature-assessment/README.md#6-task-scoped-immutable-proceduresskills) |
 | 7. Interactive pre-dispatch planning | **Assessment rejects for V1.** ADR-0002/0003 do not establish an additional conversational stage. [Source](../../thinktanks/prior-feature-assessment/README.md#7-interactive-pre-dispatch-planning) |
-| 8. `NO_RIGHT_FIT` fallback | **Assessment rejects for V1.** This remains an assessment disposition, not a new ADR decision; missing ownership/escalation details remain open. [Source](../../thinktanks/prior-feature-assessment/README.md#8-no_right_fit-fallback) |
+| 8. `NO_RIGHT_FIT` fallback | **Assessment rejects for V1.** This remains an assessment disposition, not a new ADR decision; missing ownership/escalation details remain open. [Source](../../thinktanks/prior-feature-assessment/README.md#8-norightfit-fallback) |
 | 9. Autonomous model ranking/selection | **Assessment rejects for V1**, consistent with ADR-0007's operator-activated profile boundary. [Source](../../thinktanks/prior-feature-assessment/README.md#9-autonomous-model-rankingselection) |
 
 Mockup-specific presentation directions in
@@ -102,6 +101,6 @@ architecture.
 session, but those four session files are not present in the local thinktank
 material reviewed here. This baseline does not claim independent verification
 against that transcript. The source index and checked-in subthinktank
-summaries remain the cited origin for this mapping. The checklist row remains
-`PENDING` until its owner records status; this document neither edits that row
-nor approves implementation.
+summaries remain the cited origin for this mapping. The CFV1-001 assessment is
+`COMPLETE`; this baseline does not close open technical dependencies in later
+tasks.

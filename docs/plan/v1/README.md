@@ -2,9 +2,9 @@
 
 ## Status and authority
 
-**Status: DRAFT / PROPOSED / NOT IMPLEMENTATION APPROVAL.** Code Factory is
-not implemented. This is the single authoritative V1 delivery and
-implementation plan; no companion phase plan is required.
+**Status: DRAFT / PROPOSED / NOT IMPLEMENTED.** Code Factory is not implemented.
+This is the single authoritative V1 delivery and implementation plan; no
+companion phase plan is required.
 
 The source hierarchy is:
 
@@ -26,11 +26,10 @@ Labels in this plan have these meanings:
 
 | Label | Meaning |
 | --- | --- |
-| **ACCEPTED ARCHITECTURE** | Explicitly accepted within the stated scope of an ADR. It is not implementation approval. |
-| **DERIVED PLAN DETAIL** | A proposed way to implement accepted architecture. It requires phase approval. |
+| **ACCEPTED ARCHITECTURE** | Explicitly accepted within the stated scope of an ADR. |
+| **DERIVED PLAN DETAIL** | A proposed way to implement accepted architecture. |
 | **PROPOSED** | A delivery choice with no complete accepted-architecture basis. |
-| **OPEN DEPENDENCY** | A missing decision or measurable contract that blocks dependent implementation. |
-| **IMPLEMENTATION APPROVED** | Explicit authorization for a bounded work package under the gate below. No V1 implementation currently has this status. |
+| **OPEN DEPENDENCY** | A missing decision or measurable contract that blocks only directly affected implementation. |
 
 ## Goal
 
@@ -63,8 +62,9 @@ V1 implementation must not:
 - promote Prior Feature Assessment, mockup, or bounded-evolution proposals;
 - choose unresolved schemas, topologies, numeric limits, retention periods,
   recovery objectives, quotas, or SLO values without a recorded decision; or
-- treat approval of this plan as authorization to write production code. A
-  bounded work package still requires the execution gate below.
+- infer that a production/deployment requirement blocks unrelated local
+  implementation, or treat this plan as a substitute for accepted ADR
+  architecture.
 
 ## Accepted architecture baseline
 
@@ -134,12 +134,11 @@ Production delivery has two distinct milestones:
 
 1. **V1 functional completion (the MVP milestone)** demonstrates the accepted
    workflow in a controlled environment. It is an implementation milestone,
-   not production or go-live approval.
+   not a production or go-live decision.
 2. **V1 production readiness** additionally demonstrates secure deployment and
    operations, CI/CD, tested recovery, accepted service objectives, capacity,
-   governance, support ownership, release/rollback, runbooks, and go-live
-   evidence. All Phase 6 production-readiness checks must pass before
-   production use.
+   support, release/rollback, runbooks, and any environment-required external
+   go-live decision. Production-use checks do not gate local implementation.
 
 Work may be staged, but earlier-phase deliverables must be designed toward the
 production target rather than leaving a disposable prototype for replacement.
@@ -151,13 +150,13 @@ The authoritative ordered checklist is maintained in the
 
 The source-cited [V1 authority baseline](authority-baseline.md) maps ADRs
 0001–0010 to their thinktank sources, scope limits, and candidate checklist
-work. It is documentation only and does not approve implementation.
+work. It is documentation only.
 
 ## Terms
 
 - **Parent task:** The one Code Factory task associated with one source issue.
   Retries and rework produce revisions or iterations, not duplicate parents.
-- **Plan revision:** An immutable scope, owner, dependency, contract, and
+- **Plan revision:** An immutable scope, dependency, contract, and
   acceptance-criteria record submitted to Preflight.
 - **Preflight:** The independent decision whether one exact plan revision may
   execute.
@@ -170,47 +169,41 @@ work. It is documentation only and does not approve implementation.
 - **Unknown:** An external outcome that cannot yet be confirmed. It must be
   reconciled or blocked, never recorded as success.
 
-## Single execution gate and approval model
+## Dependency and validation model
 
-**DERIVED PLAN DETAIL / PROPOSED:** The same gate applies to every phase and
-work package. This plan is not seven separate approvals and does not authorize
-implementation by itself.
+Work may begin when the technical prerequisites stated by its task are
+defined. Preserve the following rules:
 
-1. **Propose a bounded work package.** Identify its phase, accepted ADR
-   sources, deliverables, exclusions, dependencies, and affected security,
-   data, and operations boundaries.
-2. **Disposition every dependency.** Each dependency is `ACCEPTED`,
-   `PROPOSED`, `OPEN`, or `DEFERRED`. Any open item required by the work
-   package is a hard `BLOCKED` condition. A proposal has no implicit approval.
-3. **Approve the bounded implementation.** A named human authority explicitly
-   records scope, owner, revision, entry criteria, rollback, required evidence,
-   and the exact status `IMPLEMENTATION APPROVED`.
-4. **Implement and validate only that scope.** Evidence must identify
-   immutable inputs, tests, known limitations, and every acceptance criterion.
-5. **Exit or block.** The phase is `SATISFIED` only when all exit evidence
-   passes. Missing evidence, a scope change, or an unresolved dependency makes
-   it `BLOCKED`; no test-only or code-only shortcut is sufficient.
+1. Record each task's exact accepted ADR sources, scope, exclusions, and
+   deliverables.
+2. Mark dependencies `ACCEPTED`, `PROPOSED`, `OPEN`, `DEFERRED`, or `COMPLETE`.
+   An open detail blocks only behavior that directly depends on it.
+3. Implement the smallest independently testable slice. Production,
+   deployment, capacity, and go-live concerns do not block local coding unless
+   that task directly implements the corresponding control.
+4. Validate immutable inputs, tests, limitations, and acceptance criteria.
+5. Record the task as `COMPLETE` only when its own acceptance evidence passes;
+   unresolved behavior remains explicitly `PENDING`.
 
-There is no automatic transition from one phase to the next. Phase approval
-never authorizes a later phase. Later work uses this same gate and this
-authoritative plan; it does not require a redundant phase-specific plan unless
-the scope materially changes, in which case the plan must be revised.
+There are no phase-wide authorization states. The architecture still cannot be
+changed by implementation or plan wording: an open architecture decision closes
+only through the thinktank-to-ADR chain.
 
 ## Cross-cutting records and boundaries
 
 ### Logical records
 
 The following are **DERIVED PLAN DETAIL / OPEN DEPENDENCY**. Exact schemas,
-ownership, serialization, and compatibility rules block use where they affect
-an implementation:
+record responsibility, serialization, and compatibility rules block use only
+where they affect an implementation:
 
 | Record | Required meaning |
 | --- | --- |
 | Issue snapshot | Provider/project/issue identity, observed `Ready`, immutable source revision, and the fields needed to plan and trace. |
 | Issue event | Normalized changed subject and revision plus available provider delivery identity; it triggers reconciliation, not authority. |
 | Parent task | One parent per issue, pinned snapshot, iteration/state, plan/patch/PR references, run profile mapping, budgets, and blocker. |
-| Domain work item | Parent, iteration, stable key, owner, dependencies, criteria, state, output, evidence, and verdict references. |
-| Plan revision | Exact source snapshot, target/base, scope, constraints, owners, dependencies, shared contracts, and criteria. |
+| Domain work item | Parent, iteration, stable key, responsibility, dependencies, criteria, state, output, evidence, and verdict references. |
+| Plan revision | Exact source snapshot, target/base, scope, constraints, responsibilities, dependencies, shared contracts, and criteria. |
 | Gate verdict | Gate, exact inputs, evaluator and policy versions, result, rationale, and findings; Quality also binds patch and evidence. |
 | Execution evidence | Work-item/integration scope, attempt, pinned inputs, patch if produced, and actual `PASS`, `FAIL`, `NOT_RUN`, or `ERROR` checks. |
 | Inference record | Request key, agent type, purpose, pinned profile version, resolved endpoint/deployment/model when known, usage when known, and explicit outcome. |
@@ -264,15 +257,15 @@ backup/RPO/RTO, runtime limits, incident policy, SLOs, quotas, and costs remain
 ## Production-readiness workstream
 
 The following requirements apply throughout delivery. They are **DERIVED PLAN
-DETAIL / BLOCKING PROPOSALS** unless a cited ADR accepts a narrower direction.
-They require accepted ADR or proposal decisions before dependent production
-work is authorized.
+DETAIL / PROPOSED** unless a cited ADR accepts a narrower direction. They
+block only the production or operational task that directly depends on the
+unresolved technical choice.
 
 ### Implementation and test strategy
 
 - Deliver production code, schemas and migrations, provider adapters, APIs,
-  controllers, deployment assets, and operator surfaces through approved work
-  packages; mockups and demonstrations are not product substitutes.
+  controllers, deployment assets, and operator surfaces in independently
+  testable slices; mockups and demonstrations are not product substitutes.
 - Maintain unit, contract, integration, deterministic end-to-end, security,
   failure-injection, concurrency, recovery, performance, upgrade, and rollback
   tests. Each result must identify tested source/configuration revisions and
@@ -288,11 +281,11 @@ work is authorized.
 
 - Define CI/CD for pull-request checks, artifact creation, trusted provenance,
   immutable versioning, promotion, migration, deployment, verification, and
-  rollback. Platform, registry, signing, and approval choices require
-  accepted decisions.
+  rollback. Platform, registry, signing, and promotion choices require concrete
+  technical decisions.
 - Pin and inventory dependencies, base/tool images, agent definitions, tool
   bundles, and model profiles. Define vulnerability and license scanning,
-  exception handling, patch SLAs, provenance, and update ownership.
+  exception handling, patch SLAs, provenance, and update responsibility.
 - Keep secrets out of source, images, logs, and build output. Select secret
   management, rotation, least-privilege identities, encrypted configuration,
   and emergency revocation. Issue, inference, workspace, and publication
@@ -303,8 +296,8 @@ work is authorized.
 
 ### Reliability, observability, and capacity
 
-- Select SLIs, SLOs, alert thresholds and windows, paging severity, on-call
-  ownership, escalation, and error-budget policy only through recorded
+- Select SLIs, SLOs, alert thresholds and windows, paging severity,
+  escalation routes, and error-budget policy only through recorded
   decisions. Alerts must retain safe authoritative identifiers, not secrets or
   sensitive payloads.
 - Exercise process, pod, node, Temporal, database, object-storage, Kubernetes,
@@ -321,7 +314,7 @@ work is authorized.
   exhaustion, revocation, unknown publication, evidence corruption, credential
   exposure, restore, migration failure, rollback, and security incidents.
 
-### Security, tenancy, and ownership
+### Security and tenancy
 
 - Complete a threat model covering providers, prompts/output, supply chain,
   Kubernetes/Kata boundaries, egress, secrets, storage, portal, tenants,
@@ -331,10 +324,9 @@ work is authorized.
   observability, support, backup/restore, and export boundaries. Select quota,
   fairness, cost attribution, abuse control, and administrative override
   policy.
-- Assign accountable owners for product, security, privacy/data, platform,
-  infrastructure, provider integrations, inference, on-call, release, and
-  business go/no-go. Named operational ownership is a go-live criterion,
-  independent of technical permission.
+- Keep repository maintenance and plan stewardship with the repository
+  maintainer/user. Operational runbooks identify the service or action, not a
+  role-assignment bureaucracy.
 
 ### Release and documentation
 
@@ -346,7 +338,7 @@ work is authorized.
   rewrite history, or revive revoked credentials.
 - Deliver user, operator, administrator, security, incident, API, deployment,
   backup/recovery, upgrade, troubleshooting, and provider configuration
-  documentation. Documentation must match the shipped revision and have owners.
+  documentation. Documentation must match the shipped revision.
 
 ## Phase 0 — Decisions and baseline
 
@@ -355,9 +347,9 @@ production system, not merely for prototype contracts.
 
 ### Purpose and dependencies
 
-Establish a dependency and authority baseline before any production coding.
-This phase has no predecessor, but every later work package depends on its
-decision inventory.
+Establish the dependency and authority baseline for later work. This phase has
+no predecessor, but implementation tasks depend on only the inventory entries
+that affect their behavior.
 
 ### Deliverables
 
@@ -365,25 +357,25 @@ decision inventory.
 
 1. A source-cited baseline mapping each accepted ADR decision to scope,
    limitations, and candidate work package.
-2. A decision register for each required plan contract with owner, source,
-   state, blocker, evidence method, and superseding revision.
+2. A decision register for each required plan contract with source, state,
+   directly dependent tasks, and evidence method.
 3. Approved first-phase schemas and compatibility policy only where necessary
    for Phase 1, including canonical identities, revision references, and
    failure outcomes.
 4. A phase-by-phase authority and credential matrix, threat-model outline, and
    data-classification/redaction boundary.
 5. Explicit dispositions for repository target binding, issue snapshot,
-   domain ownership, gate inputs/evaluators, runtime configuration, profile
+   domain responsibility, gate inputs/evaluators, runtime configuration, profile
    contents/assignments, retry classes, provider concurrency, roles, operations,
    retention, and recovery dependencies.
 6. A release evidence inventory defining what can pass with deterministic
    doubles versus what requires a controlled integration environment.
-7. A production decision backlog and ownership map covering CI/CD, deployment,
-   secrets, observability, SLOs, backup/recovery, disaster behavior, tenant
-   quota/cost, capacity, threat modeling, supply chain, support,
-   release/rollback, documentation, and go-live authority.
+7. A production decision backlog covering CI/CD, deployment, secrets,
+   observability, SLOs, backup/recovery, disaster behavior, tenant quota/cost,
+   capacity, threat modeling, supply chain, support, release/rollback,
+   documentation, and environment-required go-live decisions.
 8. A test strategy spanning unit through disaster and release validation, with
-   evidence, environment, and ownership defined.
+   evidence and environment defined.
 
 ### Acceptance checks
 
@@ -393,7 +385,7 @@ decision inventory.
   proof that Phase 1 does not depend on it.
 - No provider, schema, numeric limit, role permission, or topology is inferred
   from a thinktank proposal.
-- The initial execution authorization request is bounded to Phase 1.
+- The initial executable Phase 1 contract slice is explicit.
 
 ### Security, data, and operations boundaries
 
@@ -404,9 +396,9 @@ distinct.
 
 ### Phase exit
 
-Exit only when the Phase 1 dependency set is decision-complete, production
-blockers have named owners, and its work package receives explicit
-`IMPLEMENTATION APPROVED`. Otherwise Phase 1 remains `BLOCKED`.
+Exit when the Phase 1 dependency set is inventoried. Open production details do
+not delay local contract work; an affected task remains `PENDING` when its own
+technical prerequisite is unresolved.
 
 ### Unresolved ADR dependencies
 
@@ -418,8 +410,8 @@ the subset needed for the bounded Phase 1 work package.
 ### Purpose and dependencies
 
 Create the smallest versioned, deterministic, testable contract and authority
-baseline without implementing the end-to-end product. Entry depends on Phase 0
-approval and an accepted Phase 1 work package.
+baseline without implementing the end-to-end product. Entry depends on the
+accepted sources and concrete contract prerequisites defined by Phase 0.
 
 ### Deliverables
 
@@ -444,15 +436,15 @@ approval and an accepted Phase 1 work package.
    state, outcome, budgets, and diagnostics that exclude secrets and sensitive
    payloads.
 7. Source traceability for every accepted, proposed, and open contract.
-8. A completion record listing decisions satisfied, blocked or deferred items,
-   tests, limitations, rollback, and later authorization requests.
+8. A completion record listing decisions satisfied, pending or deferred items,
+   tests, limitations, rollback, and directly affected follow-up tasks.
 9. A test-harness and CI contract for deterministic checks, fixture provenance,
    compatibility, machine-readable evidence, and documentation validation.
    Concrete CI, artifact, signing, and supply-chain choices remain blocking
    decisions where their work is required.
 
 Package and service paths are not settled. Contract documentation and fixtures
-may be placed only in paths chosen and versioned by the approved work package.
+may be placed in paths chosen and versioned by the task.
 
 ### Acceptance checks
 
@@ -466,7 +458,7 @@ may be placed only in paths chosen and versioned by the approved work package.
 - Unknown external operations remain `FAILURE` or `UNKNOWN`, not success.
 - Publication denies a Quality verdict bound to a different plan, patch,
   policy, or evidence revision.
-- Privileged role/profile operations by an unapproved principal return an
+- Privileged role/profile operations by an unauthorized principal return an
   auditable denial.
 - Conflicting, missing, or cross-tenant scope is denied; no default tenant is
   inferred.
@@ -486,12 +478,12 @@ history or deletes evidence.
 ### Phase exit
 
 Exit when all Phase 1 deliverables and checks pass and no dependent Phase 1
-item is open. A later phase may begin only through a new invocation of the
-single approval gate.
+item is open. Later tasks begin when their own technical dependencies are
+defined; they do not require a phase-wide gate.
 
 ### Unresolved ADR dependencies
 
-Snapshot and event schemas; record ownership; module/API topology; exact gate
+Snapshot and event schemas; record responsibility; module/API topology; exact gate
 inputs and evaluator behavior; role matrix/bootstrap; profile schema and
 assignment; repository binding; RuntimeClass/limits; and retention/recovery
 remain open unless explicitly accepted in Phase 0 for a bounded contract.
@@ -501,7 +493,7 @@ remain open unless explicitly accepted in Phase 0 for a bounded contract.
 ### Purpose and dependencies
 
 Implement GitHub Projects intake, source revision handling, revocation, and
-coordinated domain planning. Entry depends on Phase 1 contract approval and
+coordinated domain planning. Entry depends on Phase 1 contracts and
 accepted schemas for intake, task, and plan records.
 
 ### Deliverables
@@ -515,15 +507,15 @@ accepted schemas for intake, task, and plan records.
    reconciliation.
 3. Pre-PR revocation cancellation and post-PR quiescence while preserving the
    existing PR unchanged.
-4. Domain-plan creation with explicit owners, dependencies, shared contracts,
+4. Domain-plan creation with explicit responsibility, dependencies, shared contracts,
    and acceptance criteria, assembled into one coherent revision for Preflight.
-5. Missing-owner, unavailable-owner, conflict, and source-change blocking or
-   escalation according to an approved Phase 0 decision.
+5. Unavailable responsibility, conflict, and source-change blocking or
+   escalation according to an accepted technical decision.
 6. Adapter contract tests using deterministic doubles and a controlled GitHub
    reconciliation test.
 
-Additional issue-provider adapters require separate architecture and scope
-approval; they are not promised by this phase.
+Additional issue-provider adapters require separate architecture decisions;
+they are not promised by this phase.
 
 ### Acceptance checks
 
@@ -533,7 +525,7 @@ approval; they are not promised by this phase.
 - Historical snapshot unavailability blocks rather than falling back to latest.
 - Revocation before publication produces no PR; after publication it stops work
   and leaves the PR unchanged.
-- Every submitted plan has explicit ownership, dependencies, criteria, and no
+- Every submitted plan has explicit responsibility, dependencies, criteria, and no
   unresolved conflict.
 - Material source change resolution records the exact affected revision and
   requires the appropriate plan revision or block.
@@ -548,7 +540,7 @@ accepted.
 
 ### Phase exit
 
-Exit when approved GitHub intake, revocation, and planning scenarios pass and
+Exit when accepted GitHub intake, revocation, and planning scenarios pass and
 only coherent, revision-bound plans can reach Preflight.
 
 ### Unresolved ADR dependencies
@@ -596,7 +588,7 @@ runtime, workspace, storage, profile, and security policies.
   to denied egress, and are cleaned up after terminal outcomes.
 - A new profile activation changes new runs only; retries and resumes use the
   original mapping.
-- llama.cpp requests resolve through approved profiles; agents cannot supply an
+- llama.cpp requests resolve through activated profiles; agents cannot supply an
   arbitrary endpoint, model, or provider.
 - `NOT_RUN`, `ERROR`, missing evidence, or mismatched evidence cannot count as
   Quality pass.
@@ -617,7 +609,7 @@ targets.
 
 ### Phase exit
 
-Exit when an approved plan can execute in a bounded isolated attempt, obtain
+Exit when an accepted plan can execute in a bounded isolated attempt, obtain
 controlled llama.cpp inference, recover durably, and reach only matching
 Quality verdicts under the selected retry and rework policies.
 
@@ -649,7 +641,7 @@ Quality evidence and accepted publication/repository contracts.
 4. Revision-bound comment ingestion and a triage record distinguishing answer,
    no change, in-scope repair, scope change, or blocked authority.
 5. In-scope repair path to execution and Quality; scope-changing path to an
-   authorized plan revision and Preflight.
+   accepted plan revision and Preflight.
 6. Explicit human merge and issue-closure boundaries: neither is automated.
 
 ### Acceptance checks
@@ -661,7 +653,7 @@ Quality evidence and accepted publication/repository contracts.
   available.
 - Ambiguous or missing review context cannot authorize edits.
 - In-scope feedback re-runs the required execution/Quality path; scope-changing
-  feedback also re-runs authorized planning and Preflight.
+  feedback also re-runs planning and Preflight.
 - Adapter, user, reviewer, and model/agent identities cannot merge or close
   through a factory path in V1.
 
@@ -699,7 +691,7 @@ operational decisions.
 
 1. Provider-neutral identity mapping with GitHub OAuth as the V1 sign-in
    adapter and Code Factory-owned role enforcement.
-2. Authorized, audited role grant/revocation and Platform Administrator
+2. Audited role grant/revocation and Platform Administrator
    bootstrap procedures.
 3. Model Profile Operator controls for create/test/activate/rollback under the
    accepted separation of roles; agents and profile operators cannot grant
@@ -707,8 +699,8 @@ operational decisions.
 4. Management Portal read projections and privileged operations implemented only
    through authorized Code Factory APIs; no gates are bypassable in the UI.
 5. Separate agent-definition and model-profile configuration lifecycles under
-   approved APIs.
-6. Correlated logs, metrics, traces, alert ownership, SLO measurements,
+   accepted APIs.
+6. Correlated logs, metrics, traces, alert routes, SLO measurements,
    evidence/audit access, retention, backup, export, deletion, and recovery
    procedures.
 7. Tenant-aware API and object-key enforcement, quotas, cost attribution, and
@@ -723,7 +715,7 @@ operational decisions.
     capacity/performance controls, backup/restore automation, disaster
     procedures, and configuration drift detection.
 11. Shipped operator, administrator, API, deployment, security, recovery,
-    release, and troubleshooting documentation with named owners.
+    release, and troubleshooting documentation.
 
 ### Acceptance checks
 
@@ -745,16 +737,17 @@ operational decisions.
   back reproducibly without changing source or resurrecting old permissions.
 - Dependency and artifact scans, provenance, and exceptions are recorded for
   the exact release candidate.
-- Secrets are injected from the approved manager, rotated in a controlled
+- Secrets are injected from the selected manager, rotated in a controlled
   exercise, and absent from source, images, logs, and exported support data.
-- Backup restore and approved failure/restart scenarios meet the accepted RPO
+- Backup restore and defined failure/restart scenarios meet the accepted RPO
   and RTO targets.
 - Capacity and cost/quota tests establish accepted headroom without violating
   tenant fairness or inference/execution limits.
 
 ### Security, data, and operations boundaries
 
-UI authentication and authorization are defense layers, not the authority.
+UI authentication and authorization are defense layers, not the source of
+authority.
 Privileged bootstrap is one-time and recorded out of band; subsequent role
 changes use authorized APIs. Exact role/permission matrix, principal mapping,
 bootstrap mechanics, SLOs, quotas, tenant policy, retention, key management,
@@ -762,10 +755,10 @@ and RPO/RTO must be accepted before the related live control is enabled.
 
 ### Phase exit
 
-Exit when authorized operator journeys, production deployment, CI/CD, secrets,
+Exit when operator journeys, production deployment, CI/CD, secrets,
 observability, capacity, backup/recovery, and documentation all have passing
 evidence against accepted targets. Phase 5 completion enables production
-validation but is not itself go-live approval.
+validation but is not itself a go-live decision.
 
 ### Unresolved ADR dependencies
 
@@ -776,7 +769,8 @@ recovery values.
 
 CI/CD platform, artifact registry, signing/provenance, secret manager,
 deployment topology, capacity targets, SLO windows, alert routing, and
-backup/restore technology are additional production blockers; no ADR currently
+backup/restore technology are unresolved production dependencies; they block
+only the corresponding deployment and operations tasks, and no ADR currently
 accepts those choices.
 
 ## Phase 6 — Functional acceptance, production readiness, and release
@@ -784,9 +778,9 @@ accepts those choices.
 ### Purpose and dependencies
 
 Prove the accepted V1 outcome end to end, separately establish V1 functional
-completion, and separately determine production readiness and go-live. Entry
-depends on all prior phases satisfying their exits and on no unresolved
-production-critical dependency.
+completion, and separately determine production readiness and any
+environment-required external go-live decision. Entry to each validation slice
+depends on only the deliverables it exercises.
 
 ### Deliverables
 
@@ -806,15 +800,15 @@ production-critical dependency.
    runbooks, performance/capacity, cost/quota controls, disaster recovery, and
    operator/support handoff.
 6. A completed threat-model and security-review record, including findings,
-   owners, dispositions, retest evidence, and release-blocking rules.
+   dispositions, retest evidence, and precise release-blocking rules.
 7. Two distinct decision records:
    - **V1 functional completion**, demonstrating accepted workflow behavior;
    - **V1 production readiness / go-live**, requiring all operational and
-     security criteria plus named business, product, platform, security, and
-     on-call sign-off.
+     security criteria plus only any concrete external decision required by the
+     deployment environment.
 8. A final traceability matrix from each functional and production criterion to
    ADR or accepted proposal, work package, implementation revision, test
-   result, runbook, owner, and observed evidence.
+   result, runbook, and observed evidence.
 
 ### Acceptance checks
 
@@ -836,47 +830,45 @@ production-critical dependency.
   targets with documented headroom and backpressure.
 - Threat-model and security findings have no unresolved release blocker;
   emergency access, credential rotation, and incident escalation are exercised.
-- All production alerts, dashboards, runbooks, backups, restores, ownership,
-  support escalation, and business go/no-go approvals are evidenced.
+- All production alerts, dashboards, runbooks, backups, restores, support
+  routes, and any environment-required go-live decision are evidenced.
 
 ### Security, data, and operations boundaries
 
 Phase 6 uses controlled release evidence and does not weaken isolation to make
 tests pass. Any environment-specific limitation is recorded as such. A failed
-critical control blocks release. Residual risk acceptance is explicit, bounded,
-human-owned, and does not rewrite an ADR or make a proposal accepted.
+critical control blocks the corresponding release. Residual risk is recorded
+explicitly and does not rewrite an ADR or make a proposal accepted.
 
 ### Phase exits
 
 1. **Functional exit:** Record `V1 functional completion` (the MVP milestone)
    only when all accepted workflow behavior passes. This milestone may be
    announced internally but does not authorize production traffic or secrets.
-2. **Production exit:** Record `PRODUCTION READY` and authorize go-live only
-   after all production-readiness evidence and named sign-offs pass. The
-   production decision is explicit about environment, exposed capacity,
-   residual risks, rollback owner, and go-live date.
+2. **Production exit:** Record `PRODUCTION READY` after all production-readiness
+   evidence passes. An environment-required external go-live decision remains a
+   deployment concern, not an architecture or local-implementation gate.
 
-Failure of either exit leaves the affected state `BLOCKED`; the smallest work
-packages return through the single approval gate. Never relabel functional
-completion as production readiness.
+Failure of an exit leaves the affected state `PENDING` with the failed
+technical criterion identified. Never relabel functional completion as
+production readiness.
 
 ### Unresolved ADR dependencies
 
-Any unresolved source limitation needed by a release criterion is a release
-blocker. The release record may accept residual operational risk only where an
-authorized policy permits it; it cannot resolve architecture gaps by implication.
+Any unresolved source limitation needed by a release criterion blocks that
+criterion. The release record cannot resolve architecture gaps by implication.
 
 ## Phase dependency summary
 
 | Phase | Depends on | Produces | Exit state |
 | --- | --- | --- | --- |
-| 0. Decisions and baseline | — | Decision register and bounded Phase 1 authorization input | Decision-complete for Phase 1 |
+| 0. Decisions and baseline | — | Decision register and Phase 1 technical prerequisites | Phase 1 contract slice ready |
 | 1. Contracts and trust | Phase 0 | Versioned interfaces, records, authority, failure and replay checks | Contract baseline satisfied |
 | 2. Intake and planning | Phases 0–1 | GitHub reconciliation, revocation, domain plans | Coherent plans only |
 | 3. Gates, execution, recovery, inference | Phases 0–2 plus required policies | Durable gated execution and local llama.cpp path | Revision-bound validated output |
 | 4. Publication and review | Phases 0–3 | Quality-gated PR lifecycle and feedback rework | Confirmed PR and authorized feedback route |
 | 5. Identity, deployment, operations | Phases 0–4 plus operational decisions | Audited controls, CI/CD, deployment, secrets, recovery, capacity, and support baseline | Production validation enabled |
-| 6. Functional acceptance and production readiness | Phases 0–5 | Separate functional and production evidence plus release decision | Functionally complete and then production-ready, or blocked |
+| 6. Functional acceptance and production readiness | Directly required prior deliverables | Separate functional and production evidence plus any external release decision | Functionally complete and then production-ready, with failed criteria pending |
 
 ## Unresolved-decision register
 
@@ -887,20 +879,20 @@ thinktank-to-ADR chain. They must not be inferred from this plan:
 | --- | --- | --- |
 | Intake | Complete snapshot/event fields, transition evidence, reconciliation and invalidation detail, Judge authority | 1 contract use / 2 implementation |
 | Planning | Domain assignment, backup, delegation, escalation, and full taxonomy use | 2 |
-| Contracts | Record owners, schemas, versions, module/API topology, exact method and compatibility rules | 1 |
+| Contracts | Record schemas, versions, module/API topology, exact method and compatibility rules | 1 |
 | Gates | Evaluator identity, exact inputs/evidence, exceptions, and evaluator failure semantics | 1 contract use / 3 implementation |
 | Runtime | Activity/service boundaries, retry classes, numeric budgets, recovery guarantees, and RuntimeClass policy | 3 |
 | Inference | Profile schema, assignments, endpoint/deployment, data policy, and operational fallback inside an approved profile | 1 contract use / 3 implementation |
 | Storage | Provider, serialization, object keys, retention/deletion, key management, backup/RPO/RTO | 1 contract use / 5 operations |
 | Publication | Repository binding, protocol, expected revision/concurrency, feedback authority, callbacks, closure detail | 1 contract use / 4 implementation |
 | Identity | Principal mapping, complete role matrix, bootstrap procedure, lifecycle of agent definitions | 1 contract use / 5 implementation |
-| Operations | Portal scope, telemetry data contract, SLOs, alert ownership, quota/cost/fairness, incident policy | 5 |
-| CI/CD and release | Build/promotion platform, artifact/signing provenance, registry, environment promotion, approval and rollback model | 5 / 6 |
+| Operations | Portal scope, telemetry data contract, SLOs, alert routing, quota/cost/fairness, incident policy | 5 |
+| CI/CD and release | Build/promotion platform, artifact/signing provenance, registry, environment promotion, and rollback model | 5 / 6 |
 | Secrets and configuration | Secret manager, encryption/KMS, workload identities, rotation, emergency revocation, configuration source | 5 / 6 |
-| Production reliability | Backup/restore technology, RPO/RTO, disaster behavior, restart/retry limits, degradation policy, incident ownership | 5 / 6 |
+| Production reliability | Backup/restore technology, RPO/RTO, disaster behavior, restart/retry limits, and degradation policy | 5 / 6 |
 | Performance and cost | Workload model, concurrency, latency/throughput, evidence and inference capacity, quotas, fairness, and cost policy | 5 / 6 |
 | Security and supply chain | Threat model, security review, vulnerability/license policy, dependency/update SLAs, provenance requirements, release exceptions | 5 / 6 |
-| Go-live governance | Documentation acceptance, support/on-call ownership, maintenance windows, residual-risk policy, business release authority | 6 |
+| Environment release | Documentation completeness, support routes, maintenance windows, residual-risk record, and concrete external go-live requirement | 6 |
 
 ## Explicitly proposed or excluded material
 
@@ -916,7 +908,7 @@ here; only ADR acceptance can do that.
 
 Before V1 release:
 
-- all phases use the single execution gate;
+- each task has concrete, task-local dependencies;
 - accepted architecture is cited only to its ADR scope;
 - open and proposed dependencies remain labeled and block affected work;
 - GitHub is not expanded into unsupported V1 issue providers without a
@@ -925,8 +917,8 @@ Before V1 release:
   live llama.cpp implementation belongs to Phase 3, not Phase 1 contracts;
 - V1 functional completion is distinct from production readiness and neither
   CI/CD, deployment, observability, recovery, capacity, security, tenancy,
-  supply-chain, release, operations, ownership, nor go-live evidence is
-  omitted;
+  supply-chain, release, operations, support, nor required external go-live
+  evidence is omitted;
 - all Markdown links resolve;
 - Markdown has no trailing or whitespace errors; and
 - `git diff --check` passes.
