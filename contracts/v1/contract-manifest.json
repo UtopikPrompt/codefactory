@@ -44,8 +44,8 @@
     },
     {
       "name": "ModelGateway",
-      "acceptedInput": "A provider-neutral request correlation record containing an agent type, run key, immutable profile reference, and request ID",
-      "acceptedOutput": "A result bound to the exact immutable request and identical profile reference, with normalized SUCCESS, FAILURE, or UNKNOWN outcome",
+      "acceptedInput": "A provider-neutral request correlation record containing an agent type, run key, exact identity-only ModelProfile revision and canonical-digest pin, and request ID",
+      "acceptedOutput": "A result bound to the exact immutable request and identical ModelProfile revision and canonical-digest pin, with normalized SUCCESS, FAILURE, or UNKNOWN outcome",
       "conformance": "For V1, the gateway's backend path conforms to the accepted local llama.cpp API endpoint direction. Profile resolution is the only authority for endpoint/deployment/model routing; the gateway must not substitute an unselected backend. Endpoint, deployment, model, and protocol-specific details are requirements to be satisfied by a future implementation, not configured or selected here.",
       "forbiddenAuthority": "Agents cannot select or override provider, endpoint, deployment, or model. The gateway cannot autonomously rank/select models or silently fall back across providers; this contract approves no fallback."
     },
@@ -107,12 +107,17 @@
     {
       "kind": "ModelGatewayRequest",
       "acceptedBasis": ["ADR-0007"],
-      "openFields": ["profile schema and agent-type assignment", "endpoint/deployment/model resolution and llama.cpp API conformance details", "request payload/protocol and data-handling policy", "durable run identity and execution-attempt correlation", "capacity policy", "retry classification and limits"]
+      "openFields": ["agent-type assignment", "endpoint/deployment/model resolution and llama.cpp API conformance details", "request payload/protocol and data-handling policy", "durable run identity and execution-attempt correlation", "capacity policy", "retry classification and limits"]
     },
     {
       "kind": "ModelGatewayResult",
       "acceptedBasis": ["ADR-0007"],
       "openFields": ["provider-specific-to-normalized outcome mapping and diagnostic detail", "whether/how any separately approved profile-local fallback may be represented", "retry classification and limits"]
+    },
+    {
+      "kind": "ModelProfile",
+      "acceptedBasis": ["ADR-0007", "ADR-0010"],
+      "openFields": ["routable profile content", "activation and rollback lifecycle", "agent-type assignment policy", "endpoint/model/provider/deployment/backend selection", "live gateway semantics"]
     },
     {
       "kind": "AgentDefinition",
@@ -133,6 +138,11 @@
       "kind": "Publication",
       "acceptedBasis": ["ADR-0009"],
       "openFields": ["repository binding", "adapter protocol", "concurrency", "idempotency", "expected-head procedure", "unknown-write reconciliation"]
+    },
+    {
+      "kind": "CommandOperation",
+      "acceptedBasis": ["ADR-0008", "ADR-0009"],
+      "openFields": ["provider/live command execution", "concurrency protocol", "role mapping", "publication protocol", "storage and migration"]
     },
     {
       "kind": "Feedback",

@@ -1,0 +1,55 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "CommandOperation",
+  "recordId": "command-operation-fingerprint-reuse-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "command-operation-fingerprint-reuse-r1", "immutable": true},
+  "spec": {
+    "operationId": "operation-role-grant-other-001",
+    "command": {
+      "kind": "ProfileChange",
+      "spec": {
+        "actorRole": "ModelProfileOperator",
+        "operation": "TEST",
+        "profile": {
+          "kind": "ModelProfile",
+          "recordId": "profile-open-001",
+          "revision": {"value": "profile-r1", "immutable": true},
+          "canonicalDigest": {
+            "algorithm": "sha256",
+            "value": "54e0c258be202bf616858c115cb965bb33f6399fd27a9605e91c85357ef52b3c"
+          }
+        },
+        "audit": {
+          "kind": "EvidenceReference",
+          "recordId": "check-001",
+          "revision": {"value": "check-r1", "immutable": true}
+        },
+        "backendSecretsAccessible": false
+      }
+    },
+    "commandFingerprint": {
+      "algorithm": "sha256",
+      "value": "9d1bbbee0fef5c044297aefbddb7cfb18345e5407a7a93287051d26f51a42cab"
+    },
+    "authoritativeOperation": {
+      "kind": "CommandOperation",
+      "recordId": "command-operation-fingerprint-reuse-001",
+      "revision": {"value": "command-operation-fingerprint-reuse-r1", "immutable": true}
+    },
+    "authoritativeResult": {
+      "kind": "ProfileChange",
+      "recordId": "profile-change-001",
+      "revision": {"value": "profile-change-r1", "immutable": true}
+    },
+    "replay": {
+      "state": "ORIGINAL",
+      "outcome": "CONFLICT"
+    },
+    "reconciliation": {
+      "state": "AMBIGUOUS",
+      "outcome": "UNRESOLVED"
+    }
+  }
+}

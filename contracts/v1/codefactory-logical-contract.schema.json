@@ -11,10 +11,12 @@
     {"$ref": "#/$defs/evidenceReference"},
     {"$ref": "#/$defs/modelGatewayRequest"},
     {"$ref": "#/$defs/modelGatewayResult"},
+    {"$ref": "#/$defs/modelProfile"},
     {"$ref": "#/$defs/agentDefinition"},
     {"$ref": "#/$defs/roleChange"},
     {"$ref": "#/$defs/profileChange"},
     {"$ref": "#/$defs/publication"},
+    {"$ref": "#/$defs/commandOperation"},
     {"$ref": "#/$defs/feedback"}
   ],
   "$defs": {
@@ -53,6 +55,36 @@
         },
         "revision": {
           "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "modelProfileReference": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["kind", "recordId", "revision", "canonicalDigest"],
+      "properties": {
+        "kind": {"const": "ModelProfile"},
+        "recordId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "canonicalDigest": {
+          "$ref": "#/$defs/canonicalDigest"
+        }
+      }
+    },
+    "canonicalDigest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "value"],
+      "properties": {
+        "algorithm": {"const": "sha256"},
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         }
       }
     },
@@ -363,7 +395,7 @@
           "type": "string",
           "minLength": 1
         },
-        "profile": {"$ref": "#/$defs/recordReference"}
+        "profile": {"$ref": "#/$defs/modelProfileReference"}
       }
     },
     "evidenceReference": {
@@ -427,8 +459,8 @@
           "minLength": 1
         },
         "profile": {
-          "$ref": "#/$defs/recordReference",
-          "description": "The immutable ModelProfile reference pinned for this run and agent type; it does not expose backend routing details."
+          "$ref": "#/$defs/modelProfileReference",
+          "description": "The immutable ModelProfile reference and canonical digest pinned for this run and agent type; it does not expose backend routing details."
         },
         "requestId": {
           "type": "string",
@@ -459,7 +491,7 @@
           "description": "Exact immutable request reference whose profile binding is repeated below."
         },
         "profile": {
-          "$ref": "#/$defs/recordReference",
+          "$ref": "#/$defs/modelProfileReference",
           "description": "Must exactly equal the referenced request's immutable profile reference."
         },
         "outcome": {
@@ -469,6 +501,26 @@
         "fallbackUsed": {
           "const": false
         }
+      }
+    },
+    "modelProfile": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "ModelProfile"},
+            "spec": {"$ref": "#/$defs/modelProfileSpec"}
+          }
+        }
+      ]
+    },
+    "modelProfileSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonicalDigest"],
+      "properties": {
+        "canonicalDigest": {"$ref": "#/$defs/canonicalDigest"}
       }
     },
     "agentDefinition": {
@@ -604,7 +656,7 @@
         "operation": {
           "enum": ["CREATE", "TEST", "ACTIVATE", "ROLLBACK"]
         },
-        "profile": {"$ref": "#/$defs/recordReference"},
+        "profile": {"$ref": "#/$defs/modelProfileReference"},
         "audit": {"$ref": "#/$defs/recordReference"},
         "backendSecretsAccessible": {"const": false}
       }
@@ -646,6 +698,9 @@
             "outcome",
             "plan",
             "patch",
+            "evaluator",
+            "policyRevision",
+            "inputs",
             "evidence"
           ],
           "properties": {
@@ -653,6 +708,25 @@
             "outcome": {"const": "PASS"},
             "plan": {"$ref": "#/$defs/recordReference"},
             "patch": {"$ref": "#/$defs/recordReference"},
+            "evaluator": {
+              "type": "object",
+              "unevaluatedProperties": false,
+              "required": ["identifier", "revision"],
+              "properties": {
+                "identifier": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {"$ref": "#/$defs/revision"}
+              }
+            },
+            "policyRevision": {"$ref": "#/$defs/revision"},
+            "inputs": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/recordReference"}
+            },
             "evidence": {
               "type": "array",
               "minItems": 1,
@@ -671,6 +745,109 @@
         "mergeAuthority": {"const": "human-only"},
         "closureAuthority": {"const": "human-only"}
       }
+    },
+    "commandOperation": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "CommandOperation"},
+            "spec": {"$ref": "#/$defs/commandOperationSpec"}
+          }
+        }
+      ]
+    },
+    "commandOperationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "command",
+        "commandFingerprint",
+        "authoritativeOperation",
+        "authoritativeResult",
+        "replay",
+        "reconciliation"
+      ],
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {"$ref": "#/$defs/command"},
+        "commandFingerprint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["algorithm", "value"],
+          "properties": {
+            "algorithm": {"const": "sha256"},
+            "value": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "authoritativeOperation": {"$ref": "#/$defs/recordReference"},
+        "authoritativeResult": {"$ref": "#/$defs/recordReference"},
+        "replay": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "outcome"],
+          "properties": {
+            "state": {"enum": ["ORIGINAL", "REPLAY"]},
+            "outcome": {"enum": ["AUTHORITATIVE", "REUSED", "CONFLICT", "UNKNOWN"]}
+          }
+        },
+        "reconciliation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "outcome"],
+          "properties": {
+            "state": {"enum": ["NOT_REQUIRED", "CONFIRMED", "AMBIGUOUS"]},
+            "outcome": {
+              "enum": [
+                "MATCHED",
+                "CONFLICTING_COMMAND",
+                "CONFLICTING_RESULT",
+                "MISSING_RESULT",
+                "UNRESOLVED"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "spec"],
+          "properties": {
+            "kind": {"const": "RoleChange"},
+            "spec": {"$ref": "#/$defs/roleChangeSpec"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "spec"],
+          "properties": {
+            "kind": {"const": "ProfileChange"},
+            "spec": {"$ref": "#/$defs/profileChangeSpec"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "spec"],
+          "properties": {
+            "kind": {"const": "Publication"},
+            "spec": {"$ref": "#/$defs/publicationSpec"}
+          }
+        }
+      ]
     },
     "feedback": {
       "allOf": [

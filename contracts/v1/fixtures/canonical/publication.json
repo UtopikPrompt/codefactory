@@ -34,6 +34,33 @@
         "recordId": "patch-001",
         "revision": {"value": "patch-r1", "immutable": true}
       },
+      "evaluator": {
+        "identifier": "fixture-quality",
+        "revision": {"value": "evaluator-r1", "immutable": true}
+      },
+      "policyRevision": {"value": "quality-policy-r1", "immutable": true},
+      "inputs": [
+        {
+          "kind": "EvidenceReference",
+          "recordId": "check-001",
+          "revision": {"value": "check-r1", "immutable": true}
+        },
+        {
+          "kind": "Patch",
+          "recordId": "patch-001",
+          "revision": {"value": "patch-r1", "immutable": true}
+        },
+        {
+          "kind": "CoherentPlan",
+          "recordId": "plan-001",
+          "revision": {"value": "plan-r1", "immutable": true}
+        },
+        {
+          "kind": "EvidenceReference",
+          "recordId": "patch-001",
+          "revision": {"value": "patch-r1", "immutable": true}
+        }
+      ],
       "evidence": [
         {
           "kind": "EvidenceReference",

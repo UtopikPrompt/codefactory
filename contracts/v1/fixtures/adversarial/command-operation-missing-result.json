@@ -1,0 +1,47 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "CommandOperation",
+  "recordId": "command-operation-missing-result-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "command-operation-missing-result-r1", "immutable": true},
+  "spec": {
+    "operationId": "operation-role-revoke-missing-001",
+    "command": {
+      "kind": "RoleChange",
+      "spec": {
+        "principal": "principal-missing-result",
+        "actorRole": "PlatformAdministrator",
+        "operation": "REVOKE",
+        "role": "Developer",
+        "audit": {
+          "kind": "EvidenceReference",
+          "recordId": "check-001",
+          "revision": {"value": "check-r1", "immutable": true}
+        }
+      }
+    },
+    "commandFingerprint": {
+      "algorithm": "sha256",
+      "value": "98f98b5b81e3a5c6422b41bb66d9906a6e02cca08fd35a9d4e0886f5a4a94fec"
+    },
+    "authoritativeOperation": {
+      "kind": "CommandOperation",
+      "recordId": "command-operation-missing-result-001",
+      "revision": {"value": "command-operation-missing-result-r1", "immutable": true}
+    },
+    "authoritativeResult": {
+      "kind": "RoleChange",
+      "recordId": "role-change-missing-001",
+      "revision": {"value": "role-change-missing-r1", "immutable": true}
+    },
+    "replay": {
+      "state": "ORIGINAL",
+      "outcome": "UNKNOWN"
+    },
+    "reconciliation": {
+      "state": "AMBIGUOUS",
+      "outcome": "MISSING_RESULT"
+    }
+  }
+}

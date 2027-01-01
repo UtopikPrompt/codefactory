@@ -1,0 +1,47 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "CommandOperation",
+  "recordId": "command-operation-result-conflict-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "command-operation-result-conflict-r1", "immutable": true},
+  "spec": {
+    "operationId": "operation-role-grant-result-conflict-001",
+    "command": {
+      "kind": "RoleChange",
+      "spec": {
+        "principal": "principal-conflicting",
+        "actorRole": "PlatformAdministrator",
+        "operation": "GRANT",
+        "role": "Developer",
+        "audit": {
+          "kind": "EvidenceReference",
+          "recordId": "check-001",
+          "revision": {"value": "check-r1", "immutable": true}
+        }
+      }
+    },
+    "commandFingerprint": {
+      "algorithm": "sha256",
+      "value": "d9c0190cafc54b272b8efc1f67167f35a494e2940f88d032b8dc2f551a5f1738"
+    },
+    "authoritativeOperation": {
+      "kind": "CommandOperation",
+      "recordId": "command-operation-result-conflict-001",
+      "revision": {"value": "command-operation-result-conflict-r1", "immutable": true}
+    },
+    "authoritativeResult": {
+      "kind": "RoleChange",
+      "recordId": "role-change-001",
+      "revision": {"value": "role-change-r1", "immutable": true}
+    },
+    "replay": {
+      "state": "ORIGINAL",
+      "outcome": "CONFLICT"
+    },
+    "reconciliation": {
+      "state": "CONFIRMED",
+      "outcome": "CONFLICTING_RESULT"
+    }
+  }
+}

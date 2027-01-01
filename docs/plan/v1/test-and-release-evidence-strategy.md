@@ -45,7 +45,7 @@ sources:
   [Operator Access and Operations](../../thinktanks/operator-access-and-operations/README.md),
   and the [Prior Feature Assessment](../../thinktanks/prior-feature-assessment/README.md).
 - Existing contract evidence:
-  [CFV1-007 progress](../../progress/CFV1-007.md) is not authoritative architecture, but
+  [CFV1-007 progress](../../progress/implementation-progress.md) is not authoritative architecture, but
   records checked-in Phase 1 use of exact revision pins, deterministic local
   evidence, SHA-256 fixture-byte hashes, and the four statuses described here.
   The record also demonstrates that intentional negative cases and unresolved

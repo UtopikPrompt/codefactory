@@ -1,0 +1,435 @@
+{
+  "expectationVersion": "codefactory-fixture-expectations/v1",
+  "fixtures": {
+    "contracts/v1/fixtures/adversarial/command-operation-fingerprint-reuse-b.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "DENY"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/command-operation-fingerprint-reuse.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "DENY"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/command-operation-key-conflict-b.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "DENY",
+        "DENY",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/command-operation-key-conflict.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "DENY",
+        "DENY",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/command-operation-missing-result.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "UNKNOWN",
+        "UNKNOWN"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/command-operation-replay.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/command-operation-result-conflict.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/cross-tenant-task.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "DENY"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/duplicate-task-a.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/duplicate-task-b.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/gateway-profile-drift.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "UNKNOWN",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/gateway-provider-override.json": {
+      "directStatuses": [
+        "ERROR",
+        "ERROR",
+        "ERROR",
+        "ERROR",
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/gateway-result-profile-mismatch.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "UNKNOWN",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/gateway-silent-fallback.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/mismatched-publication.json": {
+      "directStatuses": [
+        "ERROR",
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "UNKNOWN",
+        "UNKNOWN",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "ERROR",
+        "ERROR",
+        "ERROR",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/missing-quality-checks.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "NOT_RUN",
+        "NOT_RUN"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/model-profile-digest-drift.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/model-profile-duplicate-a.json": {
+      "directStatuses": [],
+      "contextStatuses": []
+    },
+    "contracts/v1/fixtures/adversarial/model-profile-duplicate-b.json": {
+      "directStatuses": [],
+      "contextStatuses": []
+    },
+    "contracts/v1/fixtures/adversarial/model-profile-duplicate-reference.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/model-profile-stale-reference.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "FAIL/STALE_REVISION"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/model-profile-unknown-reference.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "UNKNOWN"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/publication-duplicate-quality-input.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "FAIL/STALE_REVISION",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "DENY"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/publication-missing-quality-binding.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "ERROR",
+        "ERROR",
+        "ERROR",
+        "ERROR"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/publication-stale-quality.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "FAIL/STALE_REVISION",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "FAIL/STALE_REVISION"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/publication-unknown-quality.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "UNKNOWN",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "UNKNOWN"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/stale-task.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "FAIL/STALE_REVISION"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/unauthorized-profile-change.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "DENY"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/unauthorized-role-change.json": {
+      "directStatuses": [
+        "ERROR"
+      ],
+      "contextStatuses": [
+        "PASS",
+        "DENY"
+      ]
+    },
+    "contracts/v1/fixtures/adversarial/unknown-task.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "UNKNOWN"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/agent-definition.json": {
+      "directStatuses": [],
+      "contextStatuses": []
+    },
+    "contracts/v1/fixtures/canonical/check-evidence.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/coherent-plan.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/command-operation.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/execution-attempt.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/feedback.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/model-gateway-request.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/model-gateway-result.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/model-gateway-resume.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/model-gateway-retry.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/model-profile.json": {
+      "directStatuses": [],
+      "contextStatuses": []
+    },
+    "contracts/v1/fixtures/canonical/patch-evidence.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/preflight-verdict.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/profile-change.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/publication.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/quality-verdict.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/role-change.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    },
+    "contracts/v1/fixtures/canonical/source-snapshot.json": {
+      "directStatuses": [],
+      "contextStatuses": []
+    },
+    "contracts/v1/fixtures/canonical/task.json": {
+      "directStatuses": [],
+      "contextStatuses": [
+        "PASS"
+      ]
+    }
+  },
+  "catalogs": {
+    "canonical": [],
+    "adversarialContext": [
+      "ERROR",
+      "ERROR"
+    ]
+  }
+}

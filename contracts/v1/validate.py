@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -14,13 +15,14 @@ CONTRACT_DIRECTORY = Path(__file__).resolve().parent
 REPOSITORY_ROOT = CONTRACT_DIRECTORY.parents[1]
 SCHEMA_PATH = CONTRACT_DIRECTORY / "codefactory-logical-contract.schema.json"
 MANIFEST_PATH = CONTRACT_DIRECTORY / "contract-manifest.json"
+EXPECTATIONS_PATH = CONTRACT_DIRECTORY / "fixture-expectations.json"
 FIXTURE_DIRECTORIES = (
     CONTRACT_DIRECTORY / "fixtures" / "canonical",
     CONTRACT_DIRECTORY / "fixtures" / "adversarial",
 )
 DOCUMENTATION_PATHS = (
     CONTRACT_DIRECTORY / "README.md",
-    REPOSITORY_ROOT / "docs" / "progress" / "CFV1-007.md",
+    REPOSITORY_ROOT / "docs" / "progress" / "implementation-progress.md",
 )
 FORBIDDEN_KEYS = {"credential", "credentials", "password", "secret", "secrets", "token", "tokens"}
 ROUTING_KEY_PARTS = {"provider", "endpoint", "deployment", "model", "backend", "route", "routing"}
@@ -34,6 +36,7 @@ FAIL_CLOSED_STATUSES = {
     "OPEN",
 }
 OVERALL_STATUSES = {"PASS", "FAIL", "NOT_RUN", "ERROR"}
+RAW_FINDING_STATUSES = FAIL_CLOSED_STATUSES | {"PASS"}
 
 
 def load_json(path: Path) -> Any:
@@ -42,6 +45,50 @@ def load_json(path: Path) -> Any:
             return json.load(stream)
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read JSON from {path}: {error}") from error
+
+
+def validate_fixture_expectations(data: Any) -> dict[str, Any]:
+    expectations = data
+    if not isinstance(expectations, dict):
+        raise ValueError("fixture expectations must be a JSON object")
+    if set(expectations) != {"expectationVersion", "fixtures", "catalogs"}:
+        raise ValueError("fixture expectations has unexpected or missing top-level fields")
+    if expectations["expectationVersion"] != "codefactory-fixture-expectations/v1":
+        raise ValueError("fixture expectations has an unsupported version")
+    fixtures = expectations["fixtures"]
+    catalogs = expectations["catalogs"]
+    if not isinstance(fixtures, dict) or not isinstance(catalogs, dict):
+        raise ValueError("fixture expectations fixtures and catalogs must be objects")
+    if set(catalogs) != {"canonical", "adversarialContext"}:
+        raise ValueError("fixture expectations catalogs are incomplete or unexpected")
+    for path, expected in fixtures.items():
+        if not isinstance(path, str) or Path(path).is_absolute() or not path.startswith(
+            "contracts/v1/fixtures/"
+        ):
+            raise ValueError("fixture expectation paths must be repository-relative fixture paths")
+        if not isinstance(expected, dict) or set(expected) != {
+            "directStatuses",
+            "contextStatuses",
+        }:
+            raise ValueError(f"malformed fixture expectation for {path}")
+        for field in ("directStatuses", "contextStatuses"):
+            statuses = expected[field]
+            if not isinstance(statuses, list) or any(
+                not isinstance(status, str) or status not in RAW_FINDING_STATUSES
+                for status in statuses
+            ):
+                raise ValueError(f"malformed {field} in fixture expectation for {path}")
+    for name, statuses in catalogs.items():
+        if not isinstance(statuses, list) or any(
+            not isinstance(status, str) or status not in RAW_FINDING_STATUSES
+            for status in statuses
+        ):
+            raise ValueError(f"malformed catalog expectation for {name}")
+    return expectations
+
+
+def load_fixture_expectations() -> dict[str, Any]:
+    return validate_fixture_expectations(load_json(EXPECTATIONS_PATH))
 
 
 def check_forbidden_keys(value: Any, path: str = "$") -> list[str]:
@@ -107,6 +154,14 @@ def check_semantics(record: dict[str, Any]) -> list[str]:
                 "ModelProfile",
             )
 
+    if record["kind"] == "ModelProfile":
+        expected = canonical_model_profile_digest(record)
+        if spec["canonicalDigest"] != {"algorithm": "sha256", "value": expected}:
+            errors.append(
+                "$.spec.canonicalDigest: value must be the lowercase SHA-256 "
+                "of canonical UTF-8 ModelProfile JSON excluding spec.canonicalDigest"
+            )
+
     if record["kind"] == "ModelGatewayRequest":
         require_reference_kind(spec["profile"], "$.spec.profile", "ModelProfile")
 
@@ -130,11 +185,66 @@ def check_semantics(record: dict[str, Any]) -> list[str]:
     if record["kind"] == "ProfileChange":
         require_reference_kind(spec["profile"], "$.spec.profile", "ModelProfile")
 
+    if record["kind"] == "CommandOperation":
+        require_reference_kind(
+            spec["authoritativeOperation"],
+            "$.spec.authoritativeOperation",
+            "CommandOperation",
+        )
+        command_kind = spec["command"]["kind"]
+        require_reference_kind(
+            spec["authoritativeResult"],
+            "$.spec.authoritativeResult",
+            command_kind,
+        )
+        expected = canonical_command_fingerprint(spec["command"])
+        if spec["commandFingerprint"] != {
+            "algorithm": "sha256",
+            "value": expected,
+        }:
+            errors.append(
+                "$.spec.commandFingerprint: value must be the lowercase SHA-256 "
+                "of canonical UTF-8 command JSON"
+            )
+        command_errors = check_semantics(
+            {
+                "kind": command_kind,
+                "spec": spec["command"]["spec"],
+            }
+        )
+        errors.extend(
+            f"$.spec.command{error.removeprefix('$.spec')}"
+            for error in command_errors
+        )
+
     if record["kind"] == "Feedback":
         require_reference_kind(spec["publication"], "$.spec.publication", "Publication")
         require_reference_kind(spec["reviewedPatch"], "$.spec.reviewedPatch", "Patch")
 
     return errors
+
+
+def canonical_command_fingerprint(command: Any) -> str:
+    canonical = json.dumps(
+        command,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def canonical_model_profile_digest(profile: Any) -> str:
+    canonical_profile = copy.deepcopy(profile)
+    spec = canonical_profile["spec"]
+    del spec["canonicalDigest"]
+    canonical = json.dumps(
+        canonical_profile,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def record_identity(record: dict[str, Any]) -> tuple[str, str, str]:
@@ -158,6 +268,556 @@ def references(value: Any, path: str = "$"):
     elif isinstance(value, list):
         for index, child in enumerate(value):
             yield from references(child, f"{path}[{index}]")
+
+
+def immutable_reference_identity(value: Any) -> tuple[str, str] | None:
+    if not isinstance(value, dict):
+        return None
+    if (
+        set(value) != {"kind", "recordId", "revision"}
+        or not isinstance(value.get("kind"), str)
+        or not value["kind"]
+        or not isinstance(value.get("recordId"), str)
+        or not value["recordId"]
+    ):
+        return None
+    revision = value.get("revision")
+    if (
+        not isinstance(revision, dict)
+        or set(revision) != {"value", "immutable"}
+        or not isinstance(revision.get("value"), str)
+        or not revision["value"]
+        or revision.get("immutable") is not True
+    ):
+        return None
+    return value["kind"], value["recordId"]
+
+
+def reference_set_findings(
+    values: Any,
+    path: str,
+) -> tuple[dict[tuple[str, str], dict[str, Any]], list[tuple[str, str]]]:
+    indexed: dict[tuple[str, str], dict[str, Any]] = {}
+    duplicates: set[tuple[str, str]] = set()
+    findings: list[tuple[str, str]] = []
+    if not isinstance(values, list) or not values:
+        findings.append(("ERROR", f"{path}: MALFORMED_REFERENCE_SET; expected a non-empty array"))
+        return indexed, findings
+    for index, value in enumerate(values):
+        identity = immutable_reference_identity(value)
+        if identity is None:
+            findings.append(
+                ("ERROR", f"{path}[{index}]: MALFORMED_REFERENCE; expected an exact immutable reference")
+            )
+            continue
+        if identity in indexed:
+            duplicates.add(identity)
+            findings.append(
+                (
+                    "DENY",
+                    f"{path}: DUPLICATE identity {identity[0]}/{identity[1]}; "
+                    "equal identity with a different or repeated revision is denied",
+                )
+            )
+            continue
+        indexed[identity] = value
+    return indexed, findings
+
+
+def publication_quality_findings(
+    record: dict[str, Any],
+    catalog: list[dict[str, Any]],
+) -> list[tuple[str, str]]:
+    if record.get("kind") != "Publication":
+        return []
+    spec = record.get("spec")
+    if not isinstance(spec, dict):
+        return [("ERROR", "$.spec: MALFORMED Publication spec")]
+    quality = spec.get("quality")
+    if not isinstance(quality, dict):
+        return [("ERROR", "$.spec.quality: MALFORMED Quality binding")]
+    reference = quality.get("reference")
+    if immutable_reference_identity(reference) is None:
+        return [
+            (
+                "ERROR",
+                "$.spec.quality.reference: MALFORMED_REFERENCE; "
+                "expected an exact immutable QualityVerdict reference",
+            )
+        ]
+    assert isinstance(reference, dict)
+    if reference["kind"] != "QualityVerdict":
+        return [
+            (
+                "ERROR",
+                "$.spec.quality.reference.kind: expected QualityVerdict, "
+                f"found {reference['kind']}",
+            )
+        ]
+
+    tenant_id = record.get("tenantId")
+    record_id = reference["recordId"]
+    same_tenant = [
+        candidate
+        for candidate in catalog
+        if candidate.get("tenantId") == tenant_id
+        and candidate.get("kind") == "QualityVerdict"
+        and candidate.get("recordId") == record_id
+    ]
+    if len(same_tenant) > 1:
+        return [
+            (
+                "ERROR",
+                f"$.spec.quality.reference: DUPLICATE mapping for "
+                f"QualityVerdict/{record_id}; resolution is deterministic failure",
+            )
+        ]
+    if not same_tenant:
+        other_tenant = any(
+            candidate.get("kind") == "QualityVerdict"
+            and candidate.get("recordId") == record_id
+            for candidate in catalog
+        )
+        if other_tenant:
+            return [
+                (
+                    "DENY",
+                    f"$.spec.quality.reference: CROSS_TENANT mapping for "
+                    f"QualityVerdict/{record_id}; access denied",
+                )
+            ]
+        return [
+            (
+                "UNKNOWN",
+                f"$.spec.quality.reference: UNKNOWN QualityVerdict/{record_id}; "
+                "absent mapping, decision=DENY",
+            )
+        ]
+
+    verdict = same_tenant[0]
+    if verdict.get("revision") != reference["revision"]:
+        return [
+            (
+                "FAIL/STALE_REVISION",
+                "$.spec.quality.reference: known QualityVerdict/"
+                f"{record_id} revision differs; expected {verdict.get('revision')}",
+            )
+        ]
+    verdict_errors = validate_record(verdict)
+    if verdict_errors:
+        return [
+            (
+                "ERROR",
+                "$.spec.quality.reference: MALFORMED resolved QualityVerdict; "
+                + "; ".join(verdict_errors),
+            )
+        ]
+    verdict_spec = verdict.get("spec")
+    if not isinstance(verdict_spec, dict):
+        return [("ERROR", "$.spec.quality.reference: MALFORMED resolved QualityVerdict spec")]
+
+    findings: list[tuple[str, str]] = []
+    required_quality_fields = (
+        "outcome",
+        "plan",
+        "patch",
+        "evaluator",
+        "policyRevision",
+        "inputs",
+        "evidence",
+    )
+    for field in required_quality_fields:
+        if field not in verdict_spec:
+            findings.append(
+                (
+                    "ERROR",
+                    f"$.spec.quality.{field}: MISSING canonical QualityVerdict field",
+                )
+            )
+        if field not in quality:
+            findings.append(("ERROR", f"$.spec.quality.{field}: MISSING Quality binding field"))
+
+    if "outcome" in quality and "outcome" in verdict_spec:
+        if verdict_spec["outcome"] != "PASS":
+            findings.append(
+                (
+                    "ERROR",
+                    "$.spec.quality.outcome: OUTCOME_MISMATCH; resolved QualityVerdict is not PASS",
+                )
+            )
+        elif quality["outcome"] != verdict_spec["outcome"]:
+            findings.append(
+                (
+                    "ERROR",
+                    "$.spec.quality.outcome: OUTCOME_MISMATCH; copied outcome differs "
+                    f"from canonical {verdict_spec['outcome']}",
+                )
+            )
+
+    for field in ("plan", "patch", "evaluator", "policyRevision"):
+        if field in quality and field in verdict_spec and quality[field] != verdict_spec[field]:
+            findings.append(
+                (
+                    "ERROR",
+                    f"$.spec.quality.{field}: MISMATCHED_INPUT; copied value differs "
+                    "from the resolved QualityVerdict",
+                )
+            )
+    for field in ("plan", "patch"):
+        if field in spec and field in verdict_spec and spec[field] != verdict_spec[field]:
+            findings.append(
+                (
+                    "ERROR",
+                    f"$.spec.{field}: MISMATCHED_INPUT; publication reference differs "
+                    "from the resolved QualityVerdict",
+                )
+            )
+
+    for field in ("inputs", "evidence"):
+        canonical, canonical_findings = reference_set_findings(
+            verdict_spec.get(field), f"$.spec.quality.{field}[canonical]"
+        )
+        copied, copied_findings = reference_set_findings(
+            quality.get(field), f"$.spec.quality.{field}"
+        )
+        findings.extend(canonical_findings)
+        findings.extend(copied_findings)
+        if canonical_findings or copied_findings:
+            continue
+        canonical_identities = set(canonical)
+        copied_identities = set(copied)
+        for identity in sorted(canonical_identities - copied_identities):
+            findings.append(
+                (
+                    "ERROR",
+                    f"$.spec.quality.{field}: MISSING_REFERENCE {identity[0]}/{identity[1]}",
+                )
+            )
+        for identity in sorted(copied_identities - canonical_identities):
+            findings.append(
+                (
+                    "ERROR",
+                    f"$.spec.quality.{field}: UNEXPECTED_REFERENCE {identity[0]}/{identity[1]}",
+                )
+            )
+        for identity in sorted(canonical_identities & copied_identities):
+            if copied[identity] != canonical[identity]:
+                findings.append(
+                    (
+                        "ERROR",
+                        f"$.spec.quality.{field}: REFERENCE_REVISION_MISMATCH for "
+                        f"{identity[0]}/{identity[1]}; expected {canonical[identity]['revision']}",
+                    )
+                )
+    return findings
+
+
+def command_operation_findings(
+    record: dict[str, Any],
+    catalog: list[dict[str, Any]],
+) -> list[tuple[str, str]]:
+    if record.get("kind") != "CommandOperation":
+        return []
+    spec = record.get("spec")
+    if not isinstance(spec, dict):
+        return [("ERROR", "$.spec: MALFORMED CommandOperation spec")]
+
+    required = {
+        "operationId",
+        "command",
+        "commandFingerprint",
+        "authoritativeOperation",
+        "authoritativeResult",
+        "replay",
+        "reconciliation",
+    }
+    if not required <= spec.keys():
+        return [("ERROR", "$.spec: MALFORMED CommandOperation spec")]
+
+    command = spec["command"]
+    fingerprint = spec["commandFingerprint"]
+    if not isinstance(command, dict) or not isinstance(fingerprint, dict):
+        return [("ERROR", "$.spec: MALFORMED CommandOperation command or fingerprint")]
+
+    findings: list[tuple[str, str]] = []
+    tenant_id = record.get("tenantId")
+    operation_id = spec["operationId"]
+    same_key = [
+        candidate
+        for candidate in catalog
+        if candidate.get("kind") == "CommandOperation"
+        and candidate.get("tenantId") == tenant_id
+        and isinstance(candidate.get("spec"), dict)
+        and candidate["spec"].get("operationId") == operation_id
+    ]
+    fingerprint_reusers = [
+        candidate
+        for candidate in catalog
+        if candidate.get("kind") == "CommandOperation"
+        and candidate.get("tenantId") == tenant_id
+        and isinstance(candidate.get("spec"), dict)
+        and candidate["spec"].get("commandFingerprint") == fingerprint
+        and candidate["spec"].get("operationId") != operation_id
+    ]
+    if fingerprint_reusers:
+        reused_ids = sorted(
+            {
+                str(candidate["spec"].get("operationId", ""))
+                for candidate in fingerprint_reusers
+            }
+        )
+        findings.append(
+            (
+                "DENY",
+                "$.spec.commandFingerprint: FINGERPRINT_REUSE for different "
+                f"operationId values in tenant {tenant_id}: {reused_ids}",
+            )
+        )
+
+    key_conflict = [
+        candidate
+        for candidate in same_key
+        if candidate["spec"].get("commandFingerprint") != fingerprint
+        or candidate["spec"].get("command") != command
+    ]
+    if key_conflict:
+        findings.append(
+            (
+                "DENY",
+                "$.spec.operationId: KEY_CONFLICT; same tenant operation key "
+                "is bound to a different fingerprint or command",
+            )
+        )
+
+    operation_ref = spec["authoritativeOperation"]
+    operation_identity = immutable_reference_identity(operation_ref)
+    if operation_identity is None or operation_ref.get("kind") != "CommandOperation":
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeOperation: MALFORMED_REFERENCE; "
+                "expected an exact immutable CommandOperation reference",
+            )
+        ]
+    operation_record_id = operation_ref["recordId"]
+    operation_matches = [
+        candidate
+        for candidate in catalog
+        if candidate.get("kind") == "CommandOperation"
+        and candidate.get("tenantId") == tenant_id
+        and candidate.get("recordId") == operation_record_id
+    ]
+    if len(operation_matches) > 1:
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeOperation: DUPLICATE authoritative operation "
+                f"mapping for CommandOperation/{operation_record_id}",
+            )
+        ]
+    if not operation_matches:
+        if any(
+            candidate.get("kind") == "CommandOperation"
+            and candidate.get("recordId") == operation_record_id
+            for candidate in catalog
+        ):
+            return findings + [
+                (
+                    "DENY",
+                    "$.spec.authoritativeOperation: CROSS_TENANT authoritative "
+                    f"operation CommandOperation/{operation_record_id}",
+                )
+            ]
+        return findings + [
+            (
+                "UNKNOWN",
+                "$.spec.authoritativeOperation: MISSING_RESULT; authoritative "
+                f"CommandOperation/{operation_record_id} is absent",
+            )
+        ]
+    authority = operation_matches[0]
+    if authority.get("revision") != operation_ref["revision"]:
+        return findings + [
+            (
+                "FAIL/STALE_REVISION",
+                "$.spec.authoritativeOperation: authoritative CommandOperation/"
+                f"{operation_record_id} revision differs; expected {authority.get('revision')}",
+            )
+        ]
+    authority_errors = validate_record(authority)
+    if authority_errors:
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeOperation: MALFORMED authoritative operation; "
+                + "; ".join(authority_errors),
+            )
+        ]
+    authority_spec = authority.get("spec")
+    if not isinstance(authority_spec, dict):
+        return findings + [
+            ("ERROR", "$.spec.authoritativeOperation: MALFORMED authoritative operation spec")
+        ]
+
+    if (
+        authority_spec.get("operationId") != operation_id
+        or authority_spec.get("commandFingerprint") != fingerprint
+        or authority_spec.get("command") != command
+    ):
+        findings.append(
+            (
+                "ERROR",
+                "$.spec.command: CONFLICTING_COMMAND; replay authority resolves "
+                "to a different operation key, fingerprint, or command",
+            )
+        )
+
+    authorities = [
+        candidate.get("spec", {}).get("authoritativeOperation")
+        for candidate in same_key
+        if isinstance(candidate.get("spec"), dict)
+    ]
+    if any(candidate_ref != operation_ref for candidate_ref in authorities):
+        findings.append(
+            (
+                "DENY",
+                "$.spec.authoritativeOperation: AUTHORITY_CONFLICT; repeated "
+                "operation key does not reuse one exact authoritative operation",
+            )
+        )
+
+    replay = spec.get("replay")
+    if isinstance(replay, dict):
+        if (
+            replay.get("state") == "ORIGINAL"
+            and operation_ref.get("recordId") != record.get("recordId")
+        ):
+            findings.append(
+                (
+                    "DENY",
+                    "$.spec.replay: ORIGINAL command must name itself as the "
+                    "authoritative operation",
+                )
+            )
+        if (
+            replay.get("state") == "REPLAY"
+            and operation_ref.get("recordId") == record.get("recordId")
+        ):
+            findings.append(
+                (
+                    "DENY",
+                    "$.spec.replay: REPLAY command must resolve authority to a "
+                    "different original operation",
+                )
+            )
+
+    authority_result = authority_spec.get("authoritativeResult")
+    declared_result = spec["authoritativeResult"]
+    if declared_result != authority_result:
+        findings.append(
+            (
+                "ERROR",
+                "$.spec.authoritativeResult: CONFLICTING_RESULT; repeat does not "
+                "reuse the authority's exact immutable result reference",
+            )
+        )
+        result_ref = authority_result
+    else:
+        result_ref = declared_result
+    result_identity = immutable_reference_identity(result_ref)
+    if result_identity is None:
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeResult: MALFORMED_REFERENCE; expected an "
+                "exact immutable result reference",
+            )
+        ]
+    assert isinstance(result_ref, dict)
+    if result_ref.get("kind") != command.get("kind"):
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeResult.kind: CONFLICTING_RESULT; result "
+                "kind does not match command kind",
+            )
+        ]
+    result_matches = [
+        candidate
+        for candidate in catalog
+        if candidate.get("tenantId") == tenant_id
+        and candidate.get("kind") == result_ref["kind"]
+        and candidate.get("recordId") == result_ref["recordId"]
+    ]
+    if len(result_matches) > 1:
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeResult: DUPLICATE result mapping for "
+                f"{result_ref['kind']}/{result_ref['recordId']}",
+            )
+        ]
+    if not result_matches:
+        if any(
+            candidate.get("kind") == result_ref["kind"]
+            and candidate.get("recordId") == result_ref["recordId"]
+            for candidate in catalog
+        ):
+            return findings + [
+                (
+                    "DENY",
+                    "$.spec.authoritativeResult: CROSS_TENANT result "
+                    f"{result_ref['kind']}/{result_ref['recordId']}",
+                )
+            ]
+        return findings + [
+            (
+                "UNKNOWN",
+                "$.spec.authoritativeResult: MISSING_RESULT; authoritative "
+                f"{result_ref['kind']}/{result_ref['recordId']} is absent",
+            )
+        ]
+
+    result = result_matches[0]
+    if result.get("revision") != result_ref["revision"]:
+        return findings + [
+            (
+                "FAIL/STALE_REVISION",
+                "$.spec.authoritativeResult: authoritative result "
+                f"{result_ref['kind']}/{result_ref['recordId']} revision differs; "
+                f"expected {result.get('revision')}",
+            )
+        ]
+    result_errors = validate_record(result)
+    if result_errors:
+        return findings + [
+            (
+                "ERROR",
+                "$.spec.authoritativeResult: MALFORMED authoritative result; "
+                + "; ".join(result_errors),
+            )
+        ]
+    if result.get("spec") != command.get("spec"):
+        findings.append(
+            (
+                "ERROR",
+                "$.spec.authoritativeResult: CONFLICTING_RESULT; authoritative "
+                "record spec differs from the repeated command",
+            )
+        )
+    result_spec = result.get("spec")
+    if (
+        result.get("kind") == "Publication"
+        and isinstance(result_spec, dict)
+        and result_spec.get("state") == "UNKNOWN"
+    ):
+        findings.append(
+            (
+                "UNKNOWN",
+                "$.spec.authoritativeResult: external Publication result remains UNKNOWN",
+            )
+        )
+    return findings
 
 
 def context_findings(record: dict[str, Any], catalog: list[dict[str, Any]]) -> list[tuple[str, str]]:
@@ -204,11 +864,75 @@ def context_findings(record: dict[str, Any], catalog: list[dict[str, Any]]) -> l
             findings.append(("ERROR", f"{path}: malformed reference kind or recordId"))
             continue
         if kind == "ModelProfile":
-            # Profile contents and agent-type assignments remain open. A profile
-            # reference is recorded, but is deliberately not resolved here.
-            findings.append(
-                ("OPEN", f"{path}: ModelProfile {record_id} is provisional; no assignment is inferred")
-            )
+            identity = (record_identity(record)[0], kind, record_id)
+            matches = by_identity.get(identity, [])
+            if len(matches) > 1:
+                findings.append(
+                    (
+                        "ERROR",
+                        f"{path}: DUPLICATE mapping for ModelProfile/{record_id}; "
+                        "resolution is deterministic failure",
+                    )
+                )
+                continue
+            if not matches:
+                if by_kind_and_id.get((kind, record_id)):
+                    findings.append(
+                        (
+                            "DENY",
+                            f"{path}: CROSS_TENANT mapping for ModelProfile/{record_id}; access denied",
+                        )
+                    )
+                else:
+                    findings.append(
+                        (
+                            "UNKNOWN",
+                            f"{path}: UNKNOWN ModelProfile/{record_id}; absent mapping, decision=DENY",
+                        )
+                    )
+                continue
+            profile = matches[0]
+            if profile.get("revision") != reference.get("revision"):
+                findings.append(
+                    (
+                        "FAIL/STALE_REVISION",
+                        f"{path}: known ModelProfile/{record_id} revision differs; "
+                        f"expected {profile.get('revision')}",
+                    )
+                )
+                continue
+            profile_errors = validate_record(profile)
+            if profile_errors:
+                findings.append(
+                    (
+                        "ERROR",
+                        f"{path}: MALFORMED resolved ModelProfile/{record_id}; "
+                        + "; ".join(profile_errors),
+                    )
+                )
+                continue
+            profile_spec = profile.get("spec")
+            assert isinstance(profile_spec, dict)
+            canonical_digest = profile_spec["canonicalDigest"]
+            recomputed = {
+                "algorithm": "sha256",
+                "value": canonical_model_profile_digest(profile),
+            }
+            if canonical_digest != recomputed or reference.get("canonicalDigest") != recomputed:
+                findings.append(
+                    (
+                        "ERROR",
+                        f"{path}: PROFILE_DIGEST_DRIFT for ModelProfile/{record_id}; "
+                        f"expected {recomputed}",
+                    )
+                )
+            else:
+                findings.append(
+                    (
+                        "PASS",
+                        f"{path}: exact immutable non-routable ModelProfile/{record_id} digest pin",
+                    )
+                )
             continue
 
         if kind == "Patch":
@@ -273,8 +997,29 @@ def context_findings(record: dict[str, Any], catalog: list[dict[str, Any]]) -> l
             findings.append(("NOT_RUN", "$.spec: Quality patch/evidence checks are incomplete"))
     if record.get("kind") == "Publication":
         quality = spec.get("quality", {})
+        if not isinstance(quality, dict):
+            quality = {}
         if spec.get("plan") != quality.get("plan") or spec.get("patch") != quality.get("patch"):
             findings.append(("ERROR", "$.spec.quality: MISMATCHED_INPUT; publication bindings differ"))
+        findings.extend(publication_quality_findings(record, catalog))
+    if record.get("kind") == "CommandOperation":
+        command = spec.get("command")
+        if (
+            isinstance(command, dict)
+            and command.get("kind") == "Publication"
+            and isinstance(command.get("spec"), dict)
+        ):
+            findings.extend(
+                publication_quality_findings(
+                    {
+                        **record,
+                        "kind": "Publication",
+                        "spec": command["spec"],
+                    },
+                    catalog,
+                )
+            )
+        findings.extend(command_operation_findings(record, catalog))
     if record.get("kind") == "ModelGatewayRequest":
         run = spec.get("run")
         agent_type = spec.get("agentType")
@@ -386,10 +1131,12 @@ def validate_manifest() -> list[str]:
         "evidenceReference",
         "modelGatewayRequest",
         "modelGatewayResult",
+        "modelProfile",
         "agentDefinition",
         "roleChange",
         "profileChange",
         "publication",
+        "commandOperation",
         "feedback",
     ):
         schema_kinds.add(schema["$defs"][definition_name]["allOf"][1]["properties"]["kind"]["const"])
@@ -592,9 +1339,115 @@ def evidence_check(
     return {"id": check_id, "status": status, "summary": summary, **details}
 
 
+def observation_expectation_errors(
+    observed: dict[str, list[dict[str, str]]],
+    expectations: dict[str, Any],
+    field: str,
+) -> list[str]:
+    errors: list[str] = []
+    for path in sorted(set(observed) | set(expectations)):
+        actual = observed.get(path, [])
+        malformed = [
+            finding
+            for finding in actual
+            if not isinstance(finding, dict)
+            or set(finding) != {"status", "path", "message", "source"}
+            or finding.get("status") not in RAW_FINDING_STATUSES
+            or finding.get("path") != path
+        ]
+        if malformed:
+            errors.append(f"{path}: malformed or unrecognized {field} observation")
+            continue
+        actual_statuses = sorted(finding["status"] for finding in actual)
+        expected_entry = expectations.get(path)
+        expected_statuses = (
+            sorted(expected_entry[field])
+            if isinstance(expected_entry, dict) and field in expected_entry
+            else None
+        )
+        if expected_statuses is None:
+            errors.append(f"{path}: unexpected {field} path")
+        elif actual_statuses != expected_statuses:
+            errors.append(
+                f"{path}: expected {field}={expected_statuses}, observed={actual_statuses}"
+            )
+    return errors
+
+
+def catalog_expectation_errors(
+    observed: list[dict[str, str]],
+    expected_statuses: list[str],
+    label: str,
+) -> list[str]:
+    malformed = [
+        finding
+        for finding in observed
+        if not isinstance(finding, dict)
+        or set(finding) != {"status", "path", "message", "source"}
+        or finding.get("status") not in RAW_FINDING_STATUSES
+    ]
+    if malformed:
+        return [f"{label}: malformed or unrecognized catalog observation"]
+    actual = sorted(finding["status"] for finding in observed)
+    expected = sorted(expected_statuses)
+    return [] if actual == expected else [
+        f"{label}: expected catalog statuses={expected}, observed={actual}"
+    ]
+
+
 def generate_local_evidence() -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
     raw_findings: list[dict[str, str]] = []
+
+    try:
+        fixture_expectations = load_fixture_expectations()
+        fixture_expectation_error = None
+        actual_fixture_paths = sorted(
+            repository_relative_path(path)
+            for directory in FIXTURE_DIRECTORIES
+            for path in directory.rglob("*.json")
+        )
+        expected_fixture_paths = sorted(fixture_expectations["fixtures"])
+        expectation_path_errors = (
+            []
+            if actual_fixture_paths == expected_fixture_paths
+            else [
+                "fixture expectation paths do not exactly match current fixture inventory "
+                f"(expected={expected_fixture_paths}, actual={actual_fixture_paths})"
+            ]
+        )
+        checks.append(
+            evidence_check(
+                "fixture_expectations",
+                "FAIL" if expectation_path_errors else "PASS",
+                "Versioned fixture expectations loaded and checked against the exact current fixture inventory.",
+                expectedFixtureCount=len(expected_fixture_paths),
+                actualFixtureCount=len(actual_fixture_paths),
+                findingCount=len(expectation_path_errors),
+            )
+        )
+        for message in expectation_path_errors:
+            raw_findings.append(
+                {
+                    "status": "ERROR",
+                    "path": repository_relative_path(EXPECTATIONS_PATH),
+                    "message": message,
+                    "source": "expectations",
+                }
+            )
+    except (OSError, ValueError, json.JSONDecodeError, TypeError) as error:
+        fixture_expectations = None
+        fixture_expectation_error = (
+            f"fixture expectations could not be evaluated ({type(error).__name__}: {error})"
+        )
+        checks.append(
+            evidence_check(
+                "fixture_expectations",
+                "ERROR",
+                "Fixture expectations could not be loaded and validated.",
+                errorType=type(error).__name__,
+            )
+        )
 
     try:
         schema = load_json(SCHEMA_PATH)
@@ -606,6 +1459,7 @@ def generate_local_evidence() -> dict[str, Any]:
                     "status": "ERROR",
                     "path": repository_relative_path(MANIFEST_PATH),
                     "message": error,
+                    "source": "schema-manifest",
                 }
             )
         checks.append(
@@ -632,24 +1486,34 @@ def generate_local_evidence() -> dict[str, Any]:
         fixtures, provenance = [], []
         fixture_load_errors = [(".", f"fixture evidence could not be collected ({type(error).__name__})")]
     for path, message in fixture_load_errors:
-        raw_findings.append({"status": "ERROR", "path": path, "message": message})
+        raw_findings.append(
+            {
+                "status": "ERROR",
+                "path": path,
+                "message": message,
+                "source": "fixture-load",
+            }
+        )
 
-    fixture_validation_errors: dict[str, list[tuple[str, str]]] = {
-        "canonical": [],
-        "adversarial": [],
+    direct_observations: dict[str, list[dict[str, str]]] = {
+        repository_relative_path(file_path): []
+        for file_path, _ in fixtures
     }
     for file_path, record in fixtures:
         relative_path = repository_relative_path(file_path)
-        group = "canonical" if file_path.is_relative_to(FIXTURE_DIRECTORIES[0]) else "adversarial"
         try:
             record_errors = validate_record(record)
         except (OSError, ValueError, json.JSONDecodeError, TypeError) as error:
             record_errors = [f"validator raised {type(error).__name__}"]
         for message in record_errors:
-            fixture_validation_errors[group].append((relative_path, message))
-            raw_findings.append(
-                {"status": "ERROR", "path": relative_path, "message": message}
-            )
+            finding = {
+                "status": "ERROR",
+                "path": relative_path,
+                "message": message,
+                "source": "direct",
+            }
+            direct_observations[relative_path].append(finding)
+            raw_findings.append(finding)
 
     checks.append(
         evidence_check(
@@ -666,14 +1530,35 @@ def generate_local_evidence() -> dict[str, Any]:
             item for item in fixtures
             if item[0].is_relative_to(FIXTURE_DIRECTORIES[0 if group == "canonical" else 1])
         ]
-        group_errors = fixture_validation_errors[group]
+        expected_subset = (
+            {
+                path: expected
+                for path, expected in fixture_expectations["fixtures"].items()
+                if path.startswith(repository_relative_path(FIXTURE_DIRECTORIES[0 if group == "canonical" else 1]) + "/")
+            }
+            if fixture_expectations
+            else {}
+        )
+        observed_subset = {
+            path: observations
+            for path, observations in direct_observations.items()
+            if path.startswith(repository_relative_path(FIXTURE_DIRECTORIES[0 if group == "canonical" else 1]) + "/")
+        }
+        group_errors = (
+            [fixture_expectation_error]
+            if fixture_expectation_error
+            else observation_expectation_errors(
+                observed_subset, expected_subset, "directStatuses"
+            )
+        )
         checks.append(
             evidence_check(
                 f"{group}_fixture_records",
-                "FAIL" if group_errors else "PASS",
-                f"Real {group} fixture records checked directly by the production validator.",
+                "ERROR" if fixture_expectation_error else "FAIL" if group_errors else "PASS",
+                f"Real {group} fixture observations evaluated against versioned expectations; raw findings remain separate.",
                 fixtureCount=len(group_fixtures),
-                findingCount=len(group_errors),
+                observedFindingCount=sum(len(items) for items in observed_subset.values()),
+                mismatchCount=len(group_errors),
             )
         )
 
@@ -693,6 +1578,11 @@ def generate_local_evidence() -> dict[str, Any]:
         target_directory: Path,
         context_directory: Path | None = None,
     ) -> dict[str, Any]:
+        contextual_observations: dict[str, list[dict[str, str]]] = {
+            repository_relative_path(file_path): []
+            for file_path, _ in target
+        }
+        catalog_observations: list[dict[str, str]] = []
         cli_errors: list[str] = []
         combined = [record for _, record in target + context]
         target_label = (
@@ -702,24 +1592,27 @@ def generate_local_evidence() -> dict[str, Any]:
         )
         for error in catalog_findings(combined):
             cli_errors.append(error)
-            raw_findings.append(
-                {"status": "ERROR", "path": target_label, "message": error}
-            )
+            finding = {
+                "status": "ERROR",
+                "path": target_label,
+                "message": error,
+                "source": "catalog",
+            }
+            catalog_observations.append(finding)
+            raw_findings.append(finding)
         for file_path, record in target:
             relative_path = repository_relative_path(file_path)
             for error in validate_record(record):
                 cli_errors.append(f"{relative_path}: {error}")
-                raw_findings.append(
-                    {"status": "ERROR", "path": relative_path, "message": error}
-                )
             for finding_status, message in context_findings(record, combined):
-                raw_findings.append(
-                    {
-                        "status": finding_status,
-                        "path": relative_path,
-                        "message": message,
-                    }
-                )
+                finding = {
+                    "status": finding_status,
+                    "path": relative_path,
+                    "message": message,
+                    "source": "context",
+                }
+                contextual_observations[relative_path].append(finding)
+                raw_findings.append(finding)
                 if finding_status in FAIL_CLOSED_STATUSES:
                     cli_errors.append(f"{relative_path}: {finding_status}: {message}")
         target_load_errors = [
@@ -735,16 +1628,53 @@ def generate_local_evidence() -> dict[str, Any]:
         ]
         input_errors = target_load_errors + context_load_errors
         exit_code = 2 if input_errors else 1 if cli_errors else 0
+        expectation_name = (
+            "canonical" if target_directory == FIXTURE_DIRECTORIES[0] else "adversarialContext"
+        )
+        expected_subset = (
+            {
+                path: expected
+                for path, expected in fixture_expectations["fixtures"].items()
+                if (REPOSITORY_ROOT / path).is_relative_to(target_directory)
+            }
+            if fixture_expectations
+            else {}
+        )
+        mismatches = (
+            [fixture_expectation_error]
+            if fixture_expectation_error
+            else observation_expectation_errors(
+                contextual_observations, expected_subset, "contextStatuses"
+            )
+            + observation_expectation_errors(
+                {
+                    path: direct_observations.get(path, [])
+                    for path in expected_subset
+                },
+                expected_subset,
+                "directStatuses",
+            )
+            + catalog_expectation_errors(
+                catalog_observations,
+                fixture_expectations["catalogs"][expectation_name],
+                expectation_name,
+            )
+        )
         check_status = (
-            "ERROR" if input_errors else "FAIL" if exit_code else "PASS"
+            "ERROR"
+            if input_errors or fixture_expectation_error
+            else "FAIL"
+            if mismatches
+            else "PASS"
         )
         return evidence_check(
             check_id,
             check_status,
-            "Production catalog/context semantics applied to real fixtures; raw outcomes are listed separately.",
+            "Production catalog/context observations evaluated against versioned expectations; raw outcomes remain separate.",
             recordCount=len(target),
             reportedExitCode=exit_code,
-            findingCount=len(cli_errors),
+            observedFindingCount=len(cli_errors),
+            mismatchCount=len(mismatches),
             inputErrorCount=len(input_errors),
         )
 
@@ -779,7 +1709,14 @@ def generate_local_evidence() -> dict[str, Any]:
     try:
         pin_errors = check_version_pin_consistency(fixtures)
         for path, message in pin_errors:
-            raw_findings.append({"status": "FAIL", "path": path, "message": message})
+            raw_findings.append(
+                {
+                    "status": "FAIL",
+                    "path": path,
+                    "message": message,
+                    "source": "version-pin",
+                }
+            )
         checks.append(
             evidence_check(
                 "version_pin_consistency",
@@ -803,29 +1740,44 @@ def generate_local_evidence() -> dict[str, Any]:
         )
 
     try:
-        compatibility_status = load_json(MANIFEST_PATH)["compatibility"]["status"]
-        if compatibility_status == "OPEN":
-            compatibility_summary = (
-                "No forward- or backward-compatibility comparison is run; the manifest policy remains OPEN and makes no such promise."
+        schema = load_json(SCHEMA_PATH)
+        manifest = load_json(MANIFEST_PATH)
+        schema_pins = (
+            schema["$defs"]["apiVersion"]["const"],
+            schema["$defs"]["contractVersion"]["const"],
+        )
+        manifest_pins = (manifest["apiVersion"], manifest["contractVersion"])
+        compatibility = manifest["compatibility"]
+        no_promise_rule = (
+            "No compatibility guarantee is defined by ADR. A contract consumer must pin the exact immutable "
+            "contract version; this revision makes no forward- or backward-compatibility promise."
+        )
+        pin_errors = [
+            message
+            for message, condition in (
+                ("manifest pins do not exactly match schema pins", manifest_pins != schema_pins),
+                ("compatibility policy is not OPEN", compatibility.get("status") != "OPEN"),
+                ("manifest compatibility rule is not the accepted no-promise rule", compatibility.get("rule") != no_promise_rule),
             )
-        else:
-            compatibility_summary = (
-                "No forward- or backward-compatibility comparison is run by this local evidence command; no compatibility claim is made."
-            )
+            if condition
+        ]
         checks.append(
             evidence_check(
-                "forward_backward_compatibility",
-                "NOT_RUN",
-                compatibility_summary,
-                manifestPolicyStatus=compatibility_status,
+                "task_local_exact_pin_no_promises",
+                "FAIL" if pin_errors else "PASS",
+                "Task-local exact pins and the accepted no-compatibility-promises policy checked; no compatibility comparison is performed.",
+                manifestPolicyStatus=compatibility.get("status"),
+                comparisonPerformed=False,
+                compatibilityPromise=False,
+                findingCount=len(pin_errors),
             )
         )
-    except (OSError, ValueError, json.JSONDecodeError, TypeError) as error:
+    except (OSError, ValueError, json.JSONDecodeError, TypeError, KeyError) as error:
         checks.append(
             evidence_check(
-                "forward_backward_compatibility",
+                "task_local_exact_pin_no_promises",
                 "ERROR",
-                "Manifest compatibility policy could not be read; compatibility remains unchecked.",
+                "Task-local exact-pin/no-promises evidence could not be evaluated.",
                 errorType=type(error).__name__,
             )
         )
@@ -833,7 +1785,14 @@ def generate_local_evidence() -> dict[str, Any]:
     try:
         documentation_errors, checked_links = validate_local_documentation()
         for path, message in documentation_errors:
-            raw_findings.append({"status": "FAIL", "path": path, "message": message})
+            raw_findings.append(
+                {
+                    "status": "FAIL",
+                    "path": path,
+                    "message": message,
+                    "source": "documentation",
+                }
+            )
         checks.append(
             evidence_check(
                 "local_documentation_links",
@@ -859,6 +1818,7 @@ def generate_local_evidence() -> dict[str, Any]:
     raw_findings.sort(
         key=lambda finding: (
             finding["path"],
+            finding["source"],
             finding["status"],
             finding["message"],
         )
@@ -941,7 +1901,10 @@ def main() -> int:
                     if arguments.context
                     else []
                 )
-                for status, message in context_findings(record, context + [record]):
+                combined_context = list(context)
+                if not any(candidate == record for candidate in combined_context):
+                    combined_context.append(record)
+                for status, message in context_findings(record, combined_context):
                     if arguments.context or status == "OPEN":
                         print(f"{status}: {message}")
                     if status in FAIL_CLOSED_STATUSES and (arguments.context or status == "OPEN"):

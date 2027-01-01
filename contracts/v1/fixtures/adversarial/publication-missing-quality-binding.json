@@ -1,0 +1,55 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "Publication",
+  "recordId": "publication-missing-quality-binding-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "publication-missing-quality-binding-r1", "immutable": true},
+  "spec": {
+    "adapter": "provider-neutral",
+    "plan": {
+      "kind": "CoherentPlan",
+      "recordId": "plan-001",
+      "revision": {"value": "plan-r1", "immutable": true}
+    },
+    "patch": {
+      "kind": "Patch",
+      "recordId": "patch-001",
+      "revision": {"value": "patch-r1", "immutable": true}
+    },
+    "quality": {
+      "reference": {
+        "kind": "QualityVerdict",
+        "recordId": "quality-001",
+        "revision": {"value": "quality-r1", "immutable": true}
+      },
+      "outcome": "PASS",
+      "plan": {
+        "kind": "CoherentPlan",
+        "recordId": "plan-001",
+        "revision": {"value": "plan-r1", "immutable": true}
+      },
+      "patch": {
+        "kind": "Patch",
+        "recordId": "patch-001",
+        "revision": {"value": "patch-r1", "immutable": true}
+      },
+      "evidence": [
+        {
+          "kind": "EvidenceReference",
+          "recordId": "patch-001",
+          "revision": {"value": "patch-r1", "immutable": true}
+        },
+        {
+          "kind": "EvidenceReference",
+          "recordId": "check-001",
+          "revision": {"value": "check-r1", "immutable": true}
+        }
+      ]
+    },
+    "expectedRevision": "repository-head-r1",
+    "state": "REQUESTED",
+    "mergeAuthority": "human-only",
+    "closureAuthority": "human-only"
+  }
+}

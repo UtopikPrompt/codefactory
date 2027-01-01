@@ -1,0 +1,14 @@
+{
+  "apiVersion": "codefactory.utopiklab.com/v1",
+  "contractVersion": "1.0.0",
+  "kind": "ModelProfile",
+  "recordId": "profile-duplicate-001",
+  "tenantId": "tenant-acme",
+  "revision": {"value": "profile-duplicate-r2", "immutable": true},
+  "spec": {
+    "canonicalDigest": {
+      "algorithm": "sha256",
+      "value": "60bf94fcdfc93d0e0a969b9b4ac090b6df12022b2ee33ecfa147e680c5a787e6"
+    }
+  }
+}
